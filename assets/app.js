@@ -166,9 +166,9 @@
     $("btn-zh").classList.toggle("active", state.showZh);
     $("analysis").innerHTML = renderMarkdown(s.analysis);
     $("analysis").hidden = !state.showAnalysis || !s.analysis;
-    $("btn-analysis").classList.toggle("active", state.showAnalysis);
+    $("btn-analysis").classList.toggle("active", state.showAnalysis && !!s.analysis);
     $("btn-analysis").disabled = !s.analysis;
-    $("btn-analysis").setAttribute("aria-pressed", String(state.showAnalysis));
+    $("btn-analysis").setAttribute("aria-pressed", String(state.showAnalysis && !!s.analysis));
     $("btn-mask").classList.toggle("active", state.mask);
     $("btn-mask").setAttribute("aria-pressed", String(state.mask));
     $("progress").textContent = (state.idx + 1) + " / " + state.data.sentences.length;
