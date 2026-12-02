@@ -15,7 +15,7 @@
     '      "words": {',
     '        "word": { "zh": "该词在本句中的义项", "pos": "n.", "ipa": "/wɜːrd/" }',
     "      },",
-    '      "analysis": "本句解析文本，内容不限；阅读器会原样展示，保留换行"',
+    '      "analysis": "本句解析文本，支持 Markdown；阅读器按 Markdown 渲染预览"',
     "    }",
     "  ]",
     "}",
@@ -31,7 +31,7 @@
     "5. 覆盖句中所有单词，包括冠词、介词、连词，给最简释义。",
     "6. 人名、地名保留原样，在 zh 里注明。",
     "7. 同一句里同一个词只保留一个键。",
-    "8. analysis 是可选字符串，内容自由组织，不要求固定小节；阅读器只原样展示，不解析内部结构。",
+    "8. analysis 是可选字符串，内容自由组织，不要求固定小节；支持 Markdown 语法，阅读器按 Markdown 渲染预览。",
     "",
     "文章：",
     "【在这里粘贴你的英文文章】"
@@ -50,7 +50,7 @@
     '        "opens": { "zh": "开门（第三人称单数）", "pos": "v.", "ipa": "/ˈoʊpənz/" },',
     '        "early": { "zh": "早", "pos": "adv.", "ipa": "/ˈɜːrli/" }',
     "      },",
-    '      "analysis": "重点词：bakery 面包店；opens 开门。\\n整句意思：这家面包店开门很早。"',
+    '      "analysis": "**重点词**：bakery 面包店；opens 开门。\\n**整句意思**：这家面包店开门很早。"',
     "    }",
     "  ]",
     "}"
@@ -96,6 +96,18 @@
   function $(id) { return document.getElementById(id); }
   function esc(s) {
     return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function renderMarkdown(text) {
+    if (!text) return "";
+    try {
+      if (window.marked && window.DOMPurify) {
+        return window.DOMPurify.sanitize(window.marked.parse(text, { breaks: true, gfm: true }));
+      }
+    } catch (err) {
+      logError("markdown render failed:", err);
+    }
+    return esc(text).replace(/\n/g, "<br>");
   }
 
   /* ---------- 数据结构校验 ---------- */
@@ -152,7 +164,7 @@
     $("translation").textContent = s.zh || "";
     $("translation").hidden = !state.showZh || !s.zh;
     $("btn-zh").classList.toggle("active", state.showZh);
-    $("analysis").textContent = s.analysis || "";
+    $("analysis").innerHTML = renderMarkdown(s.analysis);
     $("analysis").hidden = !state.showAnalysis || !s.analysis;
     $("btn-analysis").classList.toggle("active", state.showAnalysis);
     $("btn-analysis").disabled = !s.analysis;

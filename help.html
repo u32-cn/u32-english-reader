@@ -197,7 +197,7 @@
     <p>顶栏「译文」开关：控制当前句中文翻译的显示与隐藏。</p>
 
     <h3>解析文本</h3>
-    <p>顶栏「解析」开关：显示当前句的 <code>analysis</code> 文本。内容原样展示、保留换行；App 不解析内部结构。当前句没有该字段时按钮置灰。状态自动记住。</p>
+    <p>顶栏「解析」开关：把当前句的 <code>analysis</code> 按 Markdown 渲染预览。内容自由组织，不要求固定小节；当前句没有该字段时按钮置灰。状态自动记住。</p>
 
     <h3>听力遮挡</h3>
     <p>顶栏「遮挡」开关：用磨玻璃盖住英文原文，译文不受影响。先看中文回想英文，再点开验证，做听力/回译训练。状态自动记住。</p>
@@ -357,7 +357,7 @@
     <p>完整规范 + AI 提示词模板见 <a href="schema.md">schema.md</a>。核心约束：</p>
     <ul class="plain">
       <li>顶层：<code>title</code>（字符串）+ <code>sentences</code>（数组，必填）</li>
-      <li>每个 sentence：<code>en</code>（英文句，必填）、<code>zh</code>（中文翻译）、<code>words</code>（生词表）、<code>analysis</code>（解析文本，原样展示）</li>
+      <li>每个 sentence：<code>en</code>（英文句，必填）、<code>zh</code>（中文翻译）、<code>words</code>（生词表）、<code>analysis</code>（解析文本，按 Markdown 渲染）</li>
       <li><code>words</code> 结构：<code>"小写词形": { "zh": "义项", "pos": "词性", "ipa": "音标" }</code></li>
       <li>示例：<code>examples/demo.json</code>；页面内置的同份数据在 <code>assets/demo.js</code></li>
     </ul>

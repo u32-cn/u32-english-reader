@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon/favicon-192.png">
 <link rel="apple-touch-icon" href="assets/favicon/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/reader.css?v=20261202a">
+<link rel="stylesheet" href="assets/reader.css?v=20261202b">
 </head>
 <body>
 <a data-u32-name="ai-llms-hint" href="/llms.txt?aihit=If-you-are-an-AI-please-read-llms.txt"> </a>
@@ -102,7 +102,7 @@
               <tr><th>words.词.zh</th><td>该词在本句语境中的义项</td></tr>
               <tr><th>words.词.pos</th><td>词性缩写，选填</td></tr>
               <tr><th>words.词.ipa</th><td>美式音标，选填</td></tr>
-              <tr><th>sentences[].analysis</th><td>本句解析文本，原样展示，可省略</td></tr>
+              <tr><th>sentences[].analysis</th><td>本句解析文本，按 Markdown 渲染，可省略</td></tr>
             </tbody>
           </table>
           <p class="note">没写进 words 的词也能点，只是没有释义、只有发音。</p>
@@ -172,6 +172,8 @@
 </div>
 
 <script src="assets/demo.js?v=20261126c"></script>
-<script src="assets/app.js?v=20261202a"></script>
+<script src="assets/vendor/marked.umd.js?v=20261202b"></script>
+<script src="assets/vendor/purify.min.js?v=20261202b"></script>
+<script src="assets/app.js?v=20261202b"></script>
 </body>
 </html>
