@@ -209,6 +209,23 @@ h1 {
   text-align: center;
 }
 .translation[hidden] { display: none; }
+.shot {
+  margin: 18px 0 0;
+  text-align: center;
+}
+.shot[hidden] { display: none; }
+.shot img {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  max-height: 42vh;
+  margin: 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(23, 62, 86, .10);
+  cursor: zoom-in;
+  object-fit: contain;
+}
 .explanation {
   font-family: var(--font-zh);
   font-size: 14px;

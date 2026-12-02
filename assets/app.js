@@ -15,7 +15,8 @@
     '      "words": {',
     '        "word": { "zh": "该词在本句中的义项", "pos": "n.", "ipa": "/wɜːrd/" }',
     "      },",
-    '      "explanation": "本句解析文本，支持 Markdown；阅读器按 Markdown 渲染预览"',
+    '      "explanation": "本句解析文本，支持 Markdown；阅读器按 Markdown 渲染预览",',
+    '      "shot": "shots/ep001/001.jpg"',
     "    }",
     "  ]",
     "}",
@@ -32,6 +33,7 @@
     "6. 人名、地名保留原样，在 zh 里注明。",
     "7. 同一句里同一个词只保留一个键。",
     "8. explanation 是可选字符串，内容自由组织，不要求固定小节；支持 Markdown 语法，阅读器按 Markdown 渲染预览。",
+    "9. shot 是可选字符串，填本句视频截图 URL；没有就整项省略，不要编造。相对路径按文章 JSON 所在地址解析。",
     "",
     "文章：",
     "【在这里粘贴你的英文文章】"
@@ -50,7 +52,8 @@
     '        "opens": { "zh": "开门（第三人称单数）", "pos": "v.", "ipa": "/ˈoʊpənz/" },',
     '        "early": { "zh": "早", "pos": "adv.", "ipa": "/ˈɜːrli/" }',
     "      },",
-    '      "explanation": "**重点词**：bakery 面包店；opens 开门。\\n**整句意思**：这家面包店开门很早。"',
+    '      "explanation": "**重点词**：bakery 面包店；opens 开门。\\n**整句意思**：这家面包店开门很早。",',
+    '      "shot": "examples/bakery.jpg"',
     "    }",
     "  ]",
     "}"
@@ -89,7 +92,7 @@
     console.error.apply(console, args);
   }
 
-  var state = { idx: 0, showZh: false, showExplanation: false, auto: false, mask: false, data: null, voiceURI: "", rate: 1 };
+  var state = { idx: 0, showZh: false, showExplanation: false, showShot: false, auto: false, mask: false, data: null, voiceURI: "", rate: 1 };
   var voice = null;
   var toastTimer = 0;
 
@@ -111,12 +114,16 @@
   }
 
   /* ---------- 数据结构校验 ---------- */
-  function normalize(raw) {
+  function normalize(raw, baseUrl) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       throw new Error("JSON 根节点必须是一个对象");
     }
     if (!Array.isArray(raw.sentences) || raw.sentences.length === 0) {
       throw new Error("缺少非空的 sentences 数组");
+    }
+    var base = null;
+    if (typeof baseUrl === "string" && baseUrl) {
+      try { base = new URL(baseUrl, location.href).href; } catch (e) { base = null; }
     }
     raw.sentences.forEach(function (s, i) {
       if (!s || typeof s.en !== "string" || !s.en.trim()) {
@@ -125,6 +132,16 @@
       if (typeof s.zh !== "string") s.zh = "";
       if (!s.words || typeof s.words !== "object" || Array.isArray(s.words)) s.words = {};
       if (typeof s.explanation !== "string") s.explanation = "";
+      if (typeof s.shot === "string" && s.shot.trim()) {
+        try {
+          s.shot = base ? new URL(s.shot.trim(), base).href : new URL(s.shot.trim(), location.href).href;
+        } catch (e) {
+          logError("invalid shot URL at sentence " + (i + 1), s.shot, e);
+          s.shot = "";
+        }
+      } else {
+        s.shot = "";
+      }
     });
     return {
       title: typeof raw.title === "string" && raw.title.trim() ? raw.title.trim() : "Untitled",
@@ -156,6 +173,7 @@
     var s = state.data.sentences[state.idx];
     log("render: idx", state.idx, "title", state.data.title,
       "showZh", state.showZh, "showExplanation", state.showExplanation,
+      "showShot", state.showShot,
       "auto", state.auto, "mask", state.mask, "rate", state.rate);
     $("title").textContent = state.data.title;
     document.title = state.data.title + " · U32";
@@ -164,6 +182,19 @@
     $("translation").textContent = s.zh || "";
     $("translation").hidden = !state.showZh || !s.zh;
     $("btn-zh").classList.toggle("active", state.showZh);
+    $("shot").innerHTML = "";
+    if (s.shot) {
+      var img = document.createElement("img");
+      img.src = s.shot;
+      img.alt = "本句视频截图";
+      img.loading = "lazy";
+      img.addEventListener("click", function () { window.open(s.shot, "_blank", "noopener"); });
+      $("shot").appendChild(img);
+    }
+    $("shot").hidden = !state.showShot || !s.shot;
+    $("btn-shot").classList.toggle("active", state.showShot && !!s.shot);
+    $("btn-shot").disabled = !s.shot;
+    $("btn-shot").setAttribute("aria-pressed", String(state.showShot && !!s.shot));
     $("explanation").innerHTML = renderMarkdown(s.explanation);
     $("explanation").hidden = !state.showExplanation || !s.explanation;
     $("btn-explanation").classList.toggle("active", state.showExplanation && !!s.explanation);
@@ -468,7 +499,7 @@
     fr.onload = function () {
       var parsed;
       try {
-        parsed = normalize(JSON.parse(String(fr.result)));
+        parsed = normalize(JSON.parse(String(fr.result)), location.href);
       } catch (err) {
         logError("load JSON failed:", err);
         toast("载入失败：" + err.message);
@@ -489,7 +520,7 @@
     }
     var parsed;
     try {
-      parsed = normalize(JSON.parse(text));
+      parsed = normalize(JSON.parse(text), location.href);
     } catch (err) {
       logError("load pasted JSON failed:", err);
       toast("载入失败：" + err.message);
@@ -1361,7 +1392,7 @@
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
     }).then(function (raw) {
-      var parsed = normalize(raw);
+      var parsed = normalize(raw, target.url);
       log("article loaded from library:", target.url, parsed.title);
       closeAllModals();
       applyData(parsed, target.title);
@@ -1559,6 +1590,7 @@
     try {
       var saved = {
         idx: state.idx, showZh: state.showZh, showExplanation: state.showExplanation,
+        showShot: state.showShot,
         auto: state.auto, mask: state.mask, voiceURI: state.voiceURI, rate: state.rate
       };
       localStorage.setItem(STORE_KEY, JSON.stringify(saved));
@@ -1574,6 +1606,7 @@
       if (v && typeof v.idx === "number") state.idx = v.idx;
       state.showZh = !!(v && v.showZh);
       state.showExplanation = !!(v && v.showExplanation);
+      state.showShot = !!(v && v.showShot);
       state.auto = !!(v && v.auto);
       state.mask = !!(v && v.mask);
       if (v && typeof v.voiceURI === "string") state.voiceURI = v.voiceURI;
@@ -1582,6 +1615,7 @@
       }
       log("restore: loaded", {
         idx: state.idx, showZh: state.showZh, showExplanation: state.showExplanation,
+        showShot: state.showShot,
         auto: state.auto, mask: state.mask, voiceURI: state.voiceURI, rate: state.rate
       });
     } catch (e) { logError("restore failed:", e); }
@@ -1592,7 +1626,7 @@
     log("init: start", document.readyState, location.href);
     loadLibs();
     try {
-      state.data = normalize(window.DEMO_DATA);
+      state.data = normalize(window.DEMO_DATA, location.href);
     } catch (err) {
       logError("demo data invalid:", err);
       $("sentence").textContent = "示例数据异常：" + err.message;
@@ -1636,7 +1670,7 @@
           return r.json();
         }).then(function (raw) {
           log("src: JSON parsed");
-          state.data = normalize(raw);
+          state.data = normalize(raw, srcUrl.href);
           if (state.idx >= state.data.sentences.length) state.idx = 0;
           render();
           toast("已载入 URL 文章：" + state.data.title);
@@ -1657,6 +1691,12 @@
     $("btn-explanation").addEventListener("click", function () {
       log("toggle showExplanation:", state.showExplanation, "->", !state.showExplanation);
       state.showExplanation = !state.showExplanation;
+      render();
+    });
+
+    $("btn-shot").addEventListener("click", function () {
+      log("toggle showShot:", state.showShot, "->", !state.showShot);
+      state.showShot = !state.showShot;
       render();
     });
 
