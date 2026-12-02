@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon/favicon-192.png">
 <link rel="apple-touch-icon" href="assets/favicon/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/reader.css?v=20261127e">
+<link rel="stylesheet" href="assets/reader.css?v=20261202a">
 </head>
 <body>
 <a data-u32-name="ai-llms-hint" href="/llms.txt?aihit=If-you-are-an-AI-please-read-llms.txt"> </a>
@@ -19,6 +19,7 @@
   <div class="hud" data-u32-name="hud"><span id="progress">1 / 4</span></div>
   <div class="tools" data-u32-name="tools">
     <button class="ghost" id="btn-zh" data-u32-name="btn-zh" type="button">译文</button>
+    <button class="ghost" id="btn-analysis" data-u32-name="btn-analysis" type="button" aria-pressed="false" title="显示本句解析文本">解析</button>
     <button class="ghost" id="btn-auto" data-u32-name="btn-auto" type="button">自动</button>
     <button class="ghost" id="btn-mask" data-u32-name="btn-mask" type="button" aria-pressed="false" title="听力训练：遮挡英文句子">遮挡</button>
     <div class="setting-wrap" data-u32-name="voice-setting">
@@ -42,6 +43,7 @@
     <h1 id="title" data-u32-name="title">A Morning Walk</h1>
     <p class="sentence" id="sentence" data-u32-name="sentence" lang="en"></p>
     <p class="translation" id="translation" data-u32-name="translation" hidden></p>
+    <div class="analysis" id="analysis" data-u32-name="analysis" hidden></div>
   </article>
 </main>
 
@@ -100,6 +102,7 @@
               <tr><th>words.词.zh</th><td>该词在本句语境中的义项</td></tr>
               <tr><th>words.词.pos</th><td>词性缩写，选填</td></tr>
               <tr><th>words.词.ipa</th><td>美式音标，选填</td></tr>
+              <tr><th>sentences[].analysis</th><td>本句解析文本，原样展示，可省略</td></tr>
             </tbody>
           </table>
           <p class="note">没写进 words 的词也能点，只是没有释义、只有发音。</p>
@@ -169,6 +172,6 @@
 </div>
 
 <script src="assets/demo.js?v=20261126c"></script>
-<script src="assets/app.js?v=20261127e"></script>
+<script src="assets/app.js?v=20261202a"></script>
 </body>
 </html>

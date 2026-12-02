@@ -14,7 +14,8 @@
     '      "zh": "该句的自然中文翻译",',
     '      "words": {',
     '        "word": { "zh": "该词在本句中的义项", "pos": "n.", "ipa": "/wɜːrd/" }',
-    "      }",
+    "      },",
+    '      "analysis": "本句解析文本，内容不限；阅读器会原样展示，保留换行"',
     "    }",
     "  ]",
     "}",
@@ -30,6 +31,7 @@
     "5. 覆盖句中所有单词，包括冠词、介词、连词，给最简释义。",
     "6. 人名、地名保留原样，在 zh 里注明。",
     "7. 同一句里同一个词只保留一个键。",
+    "8. analysis 是可选字符串，内容自由组织，不要求固定小节；阅读器只原样展示，不解析内部结构。",
     "",
     "文章：",
     "【在这里粘贴你的英文文章】"
@@ -47,7 +49,8 @@
     '        "bakery": { "zh": "面包店", "pos": "n.", "ipa": "/ˈbeɪkəri/" },',
     '        "opens": { "zh": "开门（第三人称单数）", "pos": "v.", "ipa": "/ˈoʊpənz/" },',
     '        "early": { "zh": "早", "pos": "adv.", "ipa": "/ˈɜːrli/" }',
-    "      }",
+    "      },",
+    '      "analysis": "重点词：bakery 面包店；opens 开门。\\n整句意思：这家面包店开门很早。"',
     "    }",
     "  ]",
     "}"
@@ -86,7 +89,7 @@
     console.error.apply(console, args);
   }
 
-  var state = { idx: 0, showZh: false, auto: false, mask: false, data: null, voiceURI: "", rate: 1 };
+  var state = { idx: 0, showZh: false, showAnalysis: false, auto: false, mask: false, data: null, voiceURI: "", rate: 1 };
   var voice = null;
   var toastTimer = 0;
 
@@ -109,6 +112,7 @@
       }
       if (typeof s.zh !== "string") s.zh = "";
       if (!s.words || typeof s.words !== "object" || Array.isArray(s.words)) s.words = {};
+      if (typeof s.analysis !== "string") s.analysis = "";
     });
     return {
       title: typeof raw.title === "string" && raw.title.trim() ? raw.title.trim() : "Untitled",
@@ -139,7 +143,8 @@
   function render() {
     var s = state.data.sentences[state.idx];
     log("render: idx", state.idx, "title", state.data.title,
-      "showZh", state.showZh, "auto", state.auto, "mask", state.mask, "rate", state.rate);
+      "showZh", state.showZh, "showAnalysis", state.showAnalysis,
+      "auto", state.auto, "mask", state.mask, "rate", state.rate);
     $("title").textContent = state.data.title;
     document.title = state.data.title + " · U32";
     $("sentence").innerHTML = tokenize(s.en, s.words);
@@ -147,6 +152,11 @@
     $("translation").textContent = s.zh || "";
     $("translation").hidden = !state.showZh || !s.zh;
     $("btn-zh").classList.toggle("active", state.showZh);
+    $("analysis").textContent = s.analysis || "";
+    $("analysis").hidden = !state.showAnalysis || !s.analysis;
+    $("btn-analysis").classList.toggle("active", state.showAnalysis);
+    $("btn-analysis").disabled = !s.analysis;
+    $("btn-analysis").setAttribute("aria-pressed", String(state.showAnalysis));
     $("btn-mask").classList.toggle("active", state.mask);
     $("btn-mask").setAttribute("aria-pressed", String(state.mask));
     $("progress").textContent = (state.idx + 1) + " / " + state.data.sentences.length;
@@ -1536,8 +1546,8 @@
   function persist() {
     try {
       var saved = {
-        idx: state.idx, showZh: state.showZh, auto: state.auto, mask: state.mask,
-        voiceURI: state.voiceURI, rate: state.rate
+        idx: state.idx, showZh: state.showZh, showAnalysis: state.showAnalysis,
+        auto: state.auto, mask: state.mask, voiceURI: state.voiceURI, rate: state.rate
       };
       localStorage.setItem(STORE_KEY, JSON.stringify(saved));
       log("persist: saved", saved);
@@ -1551,6 +1561,7 @@
       var v = JSON.parse(raw);
       if (v && typeof v.idx === "number") state.idx = v.idx;
       state.showZh = !!(v && v.showZh);
+      state.showAnalysis = !!(v && v.showAnalysis);
       state.auto = !!(v && v.auto);
       state.mask = !!(v && v.mask);
       if (v && typeof v.voiceURI === "string") state.voiceURI = v.voiceURI;
@@ -1558,8 +1569,8 @@
         state.rate = Math.min(2, Math.max(0.5, Math.round(v.rate * 10) / 10));
       }
       log("restore: loaded", {
-        idx: state.idx, showZh: state.showZh, auto: state.auto,
-        mask: state.mask, voiceURI: state.voiceURI, rate: state.rate
+        idx: state.idx, showZh: state.showZh, showAnalysis: state.showAnalysis,
+        auto: state.auto, mask: state.mask, voiceURI: state.voiceURI, rate: state.rate
       });
     } catch (e) { logError("restore failed:", e); }
   }
@@ -1628,6 +1639,12 @@
       log("toggle showZh:", state.showZh, "->", !state.showZh);
       state.showZh = !state.showZh;
       this.classList.toggle("active", state.showZh);
+      render();
+    });
+
+    $("btn-analysis").addEventListener("click", function () {
+      log("toggle showAnalysis:", state.showAnalysis, "->", !state.showAnalysis);
+      state.showAnalysis = !state.showAnalysis;
       render();
     });
 

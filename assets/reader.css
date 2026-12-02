@@ -84,6 +84,7 @@ button { font: inherit; cursor: pointer; }
 }
 .ghost:hover { border-color: var(--accent); color: var(--accent); }
 .ghost.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ghost:disabled { opacity: .45; cursor: not-allowed; border-color: var(--line); color: var(--muted); background: #fff; }
 .ghost.icon {
   width: 32px;
   height: 32px;
@@ -208,6 +209,23 @@ h1 {
   text-align: center;
 }
 .translation[hidden] { display: none; }
+.analysis {
+  font-family: var(--font-zh);
+  font-size: 14px;
+  line-height: 1.75;
+  color: #46596a;
+  background: #f7fafc;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 17px;
+  margin: 14px 0 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.analysis[hidden] { display: none; }
 
 /* ---------- 单词 ---------- */
 .w {
