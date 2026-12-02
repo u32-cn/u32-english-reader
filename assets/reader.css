@@ -210,7 +210,7 @@ h1 {
 }
 .translation[hidden] { display: none; }
 .shot {
-  margin: 18px 0 0;
+  margin: 0 0 22px;
   text-align: center;
 }
 .shot[hidden] { display: none; }

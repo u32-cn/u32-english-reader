@@ -186,7 +186,7 @@
     if (s.shot) {
       var img = document.createElement("img");
       img.src = s.shot;
-      img.alt = "本句视频截图";
+      img.alt = (s.en ? s.en + " · " : "") + "本句视频截图";
       img.loading = "lazy";
       img.addEventListener("click", function () { window.open(s.shot, "_blank", "noopener"); });
       $("shot").appendChild(img);

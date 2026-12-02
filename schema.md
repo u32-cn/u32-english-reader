@@ -35,7 +35,7 @@
 | `words.<词>.pos` | 否 | 词性缩写：`n.` `v.` `adj.` `adv.` `prep.` `pron.` `conj.` `art.` `num.` `int.` |
 | `words.<词>.ipa` | 否 | 美式音标，用 `/ /` 包裹 |
 | `sentences[].explanation` | 否 | 本句解析文本，任意字符串；阅读器按 Markdown 渲染预览，不要求固定小节 |
-| `sentences[].shot` | 否 | 本句视频截图 URL；相对路径按**文章 JSON 所在地址**解析，不要写成阅读器页面相对路径 |
+| `sentences[].shot` | 否 | 本句视频截图 URL，显示在句子上方；相对路径按**文章 JSON 所在地址**解析，不要写成阅读器页面相对路径。建议裁掉画面里的烧录字幕条 |
 
 ## 三条硬规则
 
