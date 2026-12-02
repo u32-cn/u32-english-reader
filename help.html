@@ -198,7 +198,7 @@
 
     <h3>解析文本</h3>
     <p>顶栏「解析」开关：把当前句的 <code>explanation</code> 按 Markdown 渲染预览。内容自由组织，不要求固定小节；当前句没有该字段时按钮置灰。状态自动记住。</p>
-    <p>顶栏「画面」开关：在当前句上方显示本句的 <code>shot</code> 视频截图，点击图片可看原图。相对路径按文章 JSON 所在地址解析；当前句没有该字段时按钮置灰。状态自动记住。</p>
+    <p>顶栏「画面」开关：在当前句上方显示本句的 <code>shot</code> 视频截图，点击图片可看原图。相对路径按文章 JSON 所在地址解析；当前句没有该字段时按钮置灰。状态自动记住。图片按原始像素显示，不放大；宽度推荐 320px、上限 512px。</p>
 
     <h3>听力遮挡</h3>
     <p>顶栏「遮挡」开关：用磨玻璃盖住英文原文，译文不受影响。先看中文回想英文，再点开验证，做听力/回译训练。状态自动记住。</p>
@@ -358,7 +358,7 @@
     <p>完整规范 + AI 提示词模板见 <a href="schema.md">schema.md</a>。核心约束：</p>
     <ul class="plain">
       <li>顶层：<code>title</code>（字符串）+ <code>sentences</code>（数组，必填）</li>
-      <li>每个 sentence：<code>en</code>（英文句，必填）、<code>zh</code>（中文翻译）、<code>words</code>（生词表）、<code>explanation</code>（解析文本，按 Markdown 渲染）、<code>shot</code>（视频截图 URL，相对路径按文章 JSON 解析）</li>
+      <li>每个 sentence：<code>en</code>（英文句，必填）、<code>zh</code>（中文翻译）、<code>words</code>（生词表）、<code>explanation</code>（解析文本，按 Markdown 渲染）、<code>shot</code>（视频截图 URL，相对路径按文章 JSON 解析，宽 320px 推荐 / 512px 上限）</li>
       <li><code>words</code> 结构：<code>"小写词形": { "zh": "义项", "pos": "词性", "ipa": "音标" }</code></li>
       <li>示例：<code>examples/demo.json</code>；页面内置的同份数据在 <code>assets/demo.js</code></li>
     </ul>
