@@ -217,7 +217,7 @@ h1 {
 .shot img {
   display: block;
   width: 100%;
-  max-width: 640px;
+  max-width: 320px;
   max-height: 42vh;
   margin: 0 auto;
   border: 1px solid var(--line);
