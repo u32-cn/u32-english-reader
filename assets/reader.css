@@ -741,3 +741,8 @@ code {
   .lib-article { padding-left: 60px; }
   .lib-row { padding: 9px 10px; }
 }
+/* 读音替换表弹窗 */
+table.fields.pron-table th { width: auto; white-space: nowrap; }
+table.fields.pron-table td { font-size: 12.5px; }
+table.fields.pron-table td.pron-key { font-family: var(--font-mono); }
+table.fields.pron-table td.pron-hit-zero { color: #c2410c; }

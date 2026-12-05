@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon/favicon-192.png">
 <link rel="apple-touch-icon" href="assets/favicon/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/reader.css?v=1.0.0">
+<link rel="stylesheet" href="assets/reader.css?v=1.1.0">
 </head>
 <body>
 <a data-u32-name="ai-llms-hint" href="/llms.txt?aihit=If-you-are-an-AI-please-read-llms.txt"> </a>
@@ -24,6 +24,7 @@
     <button class="ghost" id="btn-shot" data-u32-name="btn-shot" type="button" aria-pressed="false" title="显示本句视频截图">画面</button>
     <button class="ghost" id="btn-auto" data-u32-name="btn-auto" type="button">自动</button>
     <button class="ghost" id="btn-mask" data-u32-name="btn-mask" type="button" aria-pressed="false" title="听力训练：遮挡英文句子">遮挡</button>
+    <button class="ghost" id="btn-pron" data-u32-name="btn-pron" type="button" title="查看当前文章的朗读读音替换表">读音</button>
     <div class="setting-wrap" data-u32-name="voice-setting">
       <button class="ghost" id="btn-voice" data-u32-name="btn-voice" type="button" aria-expanded="false">音色</button>
       <div class="popover" id="voice-pop" data-u32-name="voice-pop" hidden>
@@ -56,7 +57,7 @@
   <button class="nav-btn" id="btn-next" data-u32-name="btn-next" type="button" aria-label="下一句">→</button>
 </footer>
 
-<div class="build" id="build" data-u32-name="build">v1.0.0 · 2026-12-05 10:40</div>
+<div class="build" id="build" data-u32-name="build">v1.1.0 · 2026-12-05</div>
 
 <div class="wordcard" id="wordcard" data-u32-name="wordcard" hidden></div>
 
@@ -100,6 +101,7 @@
           <table class="fields">
             <tbody>
               <tr><th>title</th><td>文章标题，显示在页面上方</td></tr>
+              <tr><th>pronunciation</th><td>朗读读音替换表，「原文 → 英文读音拼写」，如 <code>{"wukong": "woo kong"}</code>；只改朗读，正文显示不变，可省略</td></tr>
               <tr><th>sentences[]</th><td>句子数组，一句一个对象</td></tr>
               <tr><th>sentences[].en</th><td>英文原句，必须与原文逐字一致</td></tr>
               <tr><th>sentences[].zh</th><td>整句中文翻译</td></tr>
@@ -154,6 +156,26 @@
   </div>
 </div>
 
+<div class="modal modal-sub" id="pron-modal" data-u32-name="pron-modal" hidden>
+  <div class="modal-card" data-u32-name="pron-card">
+    <header class="modal-head" data-u32-name="pron-head">
+      <h2>读音替换表</h2>
+      <button class="close" id="btn-pron-close" type="button" aria-label="关闭">×</button>
+    </header>
+    <div class="modal-body" data-u32-name="pron-body">
+      <p class="note" id="pron-summary">—</p>
+      <table class="fields pron-table" id="pron-table" hidden>
+        <thead>
+          <tr><th>原文</th><th>朗读为</th><th>本篇出现</th></tr>
+        </thead>
+        <tbody id="pron-rows"></tbody>
+      </table>
+      <p class="note" id="pron-empty" hidden>当前文章没有读音替换表，朗读时按正文原样发音。</p>
+      <p class="note">表来自当前文章 JSON 根节点的 <code>pronunciation</code> 字段，每篇文章自带一份；原文按整词匹配，不分大小写。</p>
+    </div>
+  </div>
+</div>
+
 <div class="modal modal-sub" id="lib-manage-modal" data-u32-name="lib-manage" hidden>
   <div class="modal-card manage-card" data-u32-name="manage-card">
     <header class="modal-head" data-u32-name="manage-head">
@@ -180,6 +202,6 @@
 <script src="assets/demo.js?v=20261126c"></script>
 <script src="assets/vendor/marked.umd.js?v=20261202d"></script>
 <script src="assets/vendor/purify.min.js?v=20261202d"></script>
-<script src="assets/app.js?v=1.0.0"></script>
+<script src="assets/app.js?v=1.1.0"></script>
 </body>
 </html>

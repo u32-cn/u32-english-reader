@@ -8,6 +8,7 @@
     "输出结构：",
     "{",
     '  "title": "文章标题",',
+    '  "pronunciation": { "wukong": "woo kong" },',
     '  "sentences": [',
     "    {",
     '      "en": "原句，必须与原文完全一致",',
@@ -34,6 +35,7 @@
     "7. 同一句里同一个词只保留一个键。",
     "8. explanation 是可选字符串，内容自由组织，不要求固定小节；支持 Markdown 语法，阅读器按 Markdown 渲染预览。",
     "9. shot 是可选字符串，填本句视频截图 URL；没有就整项省略，不要编造。相对路径按文章 JSON 所在地址解析。截图宽度推荐 320px、上限 512px，一句一帧取句中时刻，必须裁掉烧录字幕条。",
+    "10. pronunciation 是可选对象，只在有中文人名、地名等专名时输出：键是正文里的原写法，值是英文读音拼写（用英语字母模拟中文发音，如 wukong → \"woo kong\"、wujing → \"woo-jing\"），不要写拼音、音标或汉字；英文默认读法正确的词不要收录。",
     "",
     "文章：",
     "【在这里粘贴你的英文文章】"
@@ -104,6 +106,9 @@
   var persistPaused = false;
   var voice = null;
   var toastTimer = 0;
+  var currentPron = {};   // 当前文章的读音替换表（库级 + 文章级合并）
+  var pronRules = [];     // 已编译的替换规则，按 key 长度倒序
+  var pronRows = [];      // 弹窗展示用：[{ key, say, from }]
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -154,6 +159,7 @@
     });
     return {
       title: typeof raw.title === "string" && raw.title.trim() ? raw.title.trim() : "Untitled",
+      pronunciation: normalizePronTable(raw.pronunciation),
       sentences: raw.sentences
     };
   }
@@ -219,6 +225,8 @@
     state.data = obj;
     state.articleSource = normalizeSource(source) || demoSource();
     state.articleKey = state.articleSource.key || "demo";
+    applyPronState(obj.pronunciation);
+    checkPronCoverage(obj);
     state.idx = progressFor(state.articleKey, obj.sentences.length);
     log("setArticleData:", state.articleSource.type, state.articleKey, "idx", state.idx);
     render();
@@ -361,6 +369,111 @@
   }
 
   /* ---------- 朗读 ---------- */
+  /* ---------- 读音替换（朗读专用，不改原文） ---------- */
+  // 表结构：{ "原文": "英文读音拼写" }。原文按字面匹配（忽略大小写），必须整词命中。
+  function normalizePronTable(tbl) {
+    var out = {};
+    if (!tbl || typeof tbl !== "object" || Array.isArray(tbl)) return out;
+    Object.keys(tbl).forEach(function (k) {
+      var v = tbl[k];
+      if (typeof k === "string" && k.trim() && typeof v === "string" && v.trim()) {
+        out[k.trim()] = v.trim();
+      }
+    });
+    return out;
+  }
+
+  // 应用读音表：每篇文章自带完整表，直接生效
+  function applyPronState(articlePron) {
+    var a = normalizePronTable(articlePron);
+    currentPron = a;
+    pronRules = compilePron(currentPron);
+    pronRows = Object.keys(currentPron).map(function (k) {
+      return { key: k, say: currentPron[k] };
+    });
+    pronRows.sort(function (x, y) {
+      return x.key.toLowerCase() < y.key.toLowerCase() ? -1 : 1;
+    });
+  }
+
+  function compilePron(tbl) {
+    var keys = Object.keys(tbl || {});
+    keys.sort(function (a, b) { return b.length - a.length; });
+    return keys.map(function (k) {
+      return { key: k.toLowerCase(), say: tbl[k] };
+    });
+  }
+
+  // 在 pos 处匹配整词：左右不能是字母或数字（撇号、连字符视为词内/词尾，可匹配）
+  function matchPronAt(text, pos, key) {
+    var len = key.length;
+    if (pos + len > text.length) return 0;
+    if (text.substr(pos, len).toLowerCase() !== key) return 0;
+    var before = pos > 0 ? text.charAt(pos - 1) : "";
+    var after = text.charAt(pos + len);
+    if (/[A-Za-z0-9]/.test(before)) return 0;
+    if (/[A-Za-z0-9]/.test(after)) return 0;
+    return len;
+  }
+
+  // 生成朗读稿 + 替换区间映射（newStart/newEnd 是朗读稿偏移，origStart/origLen 是原文偏移）
+  function buildSpeech(text) {
+    if (!pronRules.length) return { text: text, map: [] };
+    var out = "";
+    var map = [];
+    var i = 0;
+    while (i < text.length) {
+      var hit = null;
+      for (var r = 0; r < pronRules.length; r++) {
+        var len = matchPronAt(text, i, pronRules[r].key);
+        if (len) { hit = { len: len, say: pronRules[r].say }; break; }
+      }
+      if (hit) {
+        map.push({
+          key: pronRules[r].key,
+          newStart: out.length,
+          newEnd: out.length + hit.say.length,
+          origStart: i,
+          origLen: hit.len
+        });
+        out += hit.say;
+        i += hit.len;
+      } else {
+        out += text.charAt(i);
+        i++;
+      }
+    }
+    return { text: out, map: map };
+  }
+
+  // 把朗读稿里的字符偏移换算回原文偏移，供逐词高亮使用
+  function mapCharIndex(n, map) {
+    if (!map || !map.length) return n;
+    var delta = 0;
+    for (var i = 0; i < map.length; i++) {
+      var m = map[i];
+      if (n < m.newStart) break;
+      if (n < m.newEnd) return m.origStart;
+      delta += (m.newEnd - m.newStart) - m.origLen;
+    }
+    return n - delta;
+  }
+
+  // 载入后自检：文章级读音表的 key 必须真的出现在正文里，否则提示
+  function checkPronCoverage(obj) {
+    var tbl = obj && obj.pronunciation;
+    if (!tbl) return;
+    var keys = Object.keys(tbl);
+    if (!keys.length) return;
+    var body = (obj.sentences || []).map(function (s) { return s.en || ""; }).join("\n").toLowerCase();
+    var miss = keys.filter(function (k) { return body.indexOf(k.toLowerCase()) < 0; });
+    if (miss.length) {
+      logError("pronunciation: 有 " + miss.length + " 个词未在正文出现：" + miss.join("、"));
+    } else {
+      log("pronunciation: " + keys.length + " 个替换词全部命中正文");
+    }
+  }
+
   function allEnglishVoices() {
     if (!("speechSynthesis" in window)) return [];
     return (window.speechSynthesis.getVoices() || []).filter(function (v) {
@@ -465,23 +578,28 @@
       return;
     }
     if (!voice) log("speak: voice not ready, using system default");
+    var speech = buildSpeech(text);
+    if (speech.text !== text) {
+      log("speak: pronunciation applied", JSON.stringify(text), "->", JSON.stringify(speech.text));
+    }
     window.speechSynthesis.cancel();
-    var u = new SpeechSynthesisUtterance(text);
+    var u = new SpeechSynthesisUtterance(speech.text);
     u.lang = "en-US";
     u.rate = state.rate;
     if (voice) u.voice = voice;
     u.onboundary = function (e) {
       if (e.name && e.name !== "word") return;
+      var at = mapCharIndex(e.charIndex, speech.map);
       var spans = $("sentence").querySelectorAll(".w");
       var hit = null;
       Array.prototype.forEach.call(spans, function (sp) {
         sp.classList.remove("reading");
-        if (+sp.getAttribute("data-start") <= e.charIndex) hit = sp;
+        if (+sp.getAttribute("data-start") <= at) hit = sp;
       });
       if (hit) hit.classList.add("reading");
     };
-    u.onend = function () { log("speak: end", JSON.stringify(text)); clearReading(); };
-    u.onerror = function (e) { logError("speak: error", e, "text", JSON.stringify(text)); clearReading(); };
+    u.onend = function () { log("speak: end", JSON.stringify(speech.text)); clearReading(); };
+    u.onerror = function (e) { logError("speak: error", e, "text", JSON.stringify(speech.text)); clearReading(); };
     window.speechSynthesis.speak(u);
   }
 
@@ -716,7 +834,7 @@
   }
 
   function anyModalOpen() {
-    return ["lib-modal", "panel", "lib-manage-modal"].some(function (id) {
+    return ["lib-modal", "panel", "lib-manage-modal", "pron-modal"].some(function (id) {
       var el = $(id);
       return el && !el.hidden;
     });
@@ -1624,6 +1742,62 @@
     }
   }
 
+  /* ---------- 读音替换表弹窗 ---------- */
+  function renderPron() {
+    var tbody = $("pron-rows");
+    var table = $("pron-table");
+    var empty = $("pron-empty");
+    var sum = $("pron-summary");
+    if (!tbody) return;
+    tbody.innerHTML = "";
+    if (!pronRows.length) {
+      table.hidden = true;
+      empty.hidden = false;
+      sum.textContent = "当前文章没有读音替换表。";
+      return;
+    }
+    // 用真实替换结果统计命中次数，长词优先，不会把 "Tang Monk" 里的 Tang 重复计入 "tang"
+    var hitCounts = {};
+    if (state.data) {
+      state.data.sentences.forEach(function (s) {
+        buildSpeech(s.en || "").map.forEach(function (m) {
+          if (m.key) hitCounts[m.key] = (hitCounts[m.key] || 0) + 1;
+        });
+      });
+    }
+    pronRows.forEach(function (row) {
+      var tr = document.createElement("tr");
+      var k = document.createElement("td");
+      k.className = "pron-key";
+      k.textContent = row.key;
+      var v = document.createElement("td");
+      v.textContent = row.say;
+      var h = document.createElement("td");
+      var hits = hitCounts[row.key.toLowerCase()] || 0;
+      h.textContent = hits + " 次";
+      if (!hits) h.className = "pron-hit-zero";
+      tr.appendChild(k);
+      tr.appendChild(v);
+      tr.appendChild(h);
+      tbody.appendChild(tr);
+    });
+    table.hidden = false;
+    empty.hidden = true;
+    sum.textContent = "共 " + pronRows.length + " 条。出现 0 次的条目没有在本篇正文命中，多半是写法不一致。";
+  }
+
+  function openPron() {
+    renderPron();
+    $("pron-modal").hidden = false;
+    syncScrollLock();
+    log("pron modal: open", pronRows.length, "rule(s)");
+  }
+
+  function closePron() {
+    $("pron-modal").hidden = true;
+    syncScrollLock();
+  }
+
   function copyText(text, label) {
     function fallback() {
       var ta = document.createElement("textarea");
@@ -1869,6 +2043,11 @@
     $("btn-next").addEventListener("click", function () { go(1); });
 
     $("btn-load").addEventListener("click", openBrowse);
+    $("btn-pron").addEventListener("click", function () { openPron(); });
+    $("btn-pron-close").addEventListener("click", closePron);
+    $("pron-modal").addEventListener("click", function (e) {
+      if (e.target === this) closePron();
+    });
 
     /* ---------- 资料库事件 ---------- */
     $("btn-lib-import").addEventListener("click", openPanel);
@@ -1967,6 +2146,7 @@
       log("keydown:", e.key, "repeat", e.repeat,
         "target", e.target ? e.target.tagName + "." + (e.target.className || "") : "(none)");
       if (e.key === "Escape") {
+        if (!$("pron-modal").hidden) { log("keydown: Escape closes pron modal"); closePron(); return; }
         if (!$("lib-manage-modal").hidden) { log("keydown: Escape closes manage modal"); closeManage(); return; }
         if (!$("panel").hidden) { log("keydown: Escape closes panel"); closePanel(); return; }
         if (!$("lib-modal").hidden) { log("keydown: Escape closes browse modal"); closeBrowse(); return; }
