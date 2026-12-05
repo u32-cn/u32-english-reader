@@ -60,6 +60,8 @@
   ].join("\n");
 
   var STORE_KEY = "en-reader.state.v1";
+  var ARTICLE_KEY = "en-reader.article.v1";
+  var MAX_SNAPSHOT_CHARS = 200000;
   var WORD_RE = /[A-Za-z]+(?:['’\-][A-Za-z]+)*|\d+(?:[.,:]\d+)*/g;
 
   var LOG_ENABLED = true;
@@ -92,7 +94,14 @@
     console.error.apply(console, args);
   }
 
-  var state = { idx: 0, showZh: false, showExplanation: false, showShot: false, auto: false, mask: false, data: null, voiceURI: "", rate: 1 };
+  var state = {
+    idx: 0, showZh: false, showExplanation: false, showShot: false,
+    auto: false, mask: false, data: null, voiceURI: "", rate: 1,
+    articleKey: "demo", articleSource: null
+  };
+  var savedArticle = null;
+  var progressMap = {};
+  var persistPaused = false;
   var voice = null;
   var toastTimer = 0;
 
@@ -147,6 +156,72 @@
       title: typeof raw.title === "string" && raw.title.trim() ? raw.title.trim() : "Untitled",
       sentences: raw.sentences
     };
+  }
+
+  /* ---------- 文章来源与进度 ---------- */
+  function hashText(text) {
+    var h = 2166136261;
+    for (var i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+  }
+
+  function demoSource() {
+    return { type: "demo", key: "demo", label: "示例文章" };
+  }
+
+  function makeUrlSource(url, label) {
+    var abs;
+    try { abs = new URL(url, location.href).href; } catch (e) { abs = String(url); }
+    return { type: "url", key: "url:" + abs, url: abs, label: label || "" };
+  }
+
+  function makeSnapshotSource(text, label) {
+    var src = { type: "snapshot", key: "snapshot:" + hashText(text), label: label || "" };
+    if (text.length <= MAX_SNAPSHOT_CHARS) {
+      src.text = text;
+      src.baseUrl = location.href;
+    }
+    return src;
+  }
+
+  function normalizeSource(src) {
+    if (!src || typeof src !== "object") return null;
+    if (src.type === "demo") return demoSource();
+    if (src.type === "url" && typeof src.url === "string" && src.url) {
+      var abs;
+      try { abs = new URL(src.url, location.href).href; } catch (e) { return null; }
+      return {
+        type: "url", key: "url:" + abs, url: abs,
+        label: typeof src.label === "string" ? src.label : ""
+      };
+    }
+    if (src.type === "snapshot" && typeof src.key === "string" && src.key) {
+      return {
+        type: "snapshot", key: src.key,
+        label: typeof src.label === "string" ? src.label : "",
+        text: typeof src.text === "string" ? src.text : "",
+        baseUrl: typeof src.baseUrl === "string" && src.baseUrl ? src.baseUrl : location.href
+      };
+    }
+    return null;
+  }
+
+  function progressFor(key, total) {
+    var n = progressMap[key];
+    if (typeof n !== "number" || !isFinite(n) || n < 0) return 0;
+    return Math.min(Math.floor(n), total - 1);
+  }
+
+  function setArticleData(obj, source) {
+    state.data = obj;
+    state.articleSource = normalizeSource(source) || demoSource();
+    state.articleKey = state.articleSource.key || "demo";
+    state.idx = progressFor(state.articleKey, obj.sentences.length);
+    log("setArticleData:", state.articleSource.type, state.articleKey, "idx", state.idx);
+    render();
   }
 
   /* ---------- 渲染 ---------- */
@@ -474,12 +549,13 @@
   }
 
   /* ---------- 载入数据 ---------- */
-  function applyData(obj, sourceLabel) {
+  function applyData(obj, sourceLabel, source) {
     log("applyData:", sourceLabel || "(none)", "title", obj.title, "sentences", obj.sentences.length);
-    state.data = obj;
-    state.idx = 0;
-    render();
-    toast("已载入「" + obj.title + "」，共 " + obj.sentences.length + " 句" + (sourceLabel ? "（" + sourceLabel + "）" : ""));
+    setArticleData(obj, source);
+    var note = source && source.type === "snapshot" && !source.text
+      ? "；内容较大，刷新后需重新载入" : "";
+    toast("已载入「" + obj.title + "」，共 " + obj.sentences.length + " 句" +
+      (sourceLabel ? "（" + sourceLabel + "）" : "") + note);
     closeAllModals();
   }
 
@@ -497,15 +573,16 @@
     if (!file) return;
     var fr = new FileReader();
     fr.onload = function () {
+      var text = String(fr.result);
       var parsed;
       try {
-        parsed = normalize(JSON.parse(String(fr.result)), location.href);
+        parsed = normalize(JSON.parse(text), location.href);
       } catch (err) {
         logError("load JSON failed:", err);
         toast("载入失败：" + err.message);
         return;
       }
-      applyData(parsed, file.name);
+      applyData(parsed, file.name, makeSnapshotSource(text, file.name));
     };
     fr.onerror = function () { logError("file read failed:", file && file.name); toast("文件读取失败"); };
     fr.readAsText(file);
@@ -526,7 +603,7 @@
       toast("载入失败：" + err.message);
       return;
     }
-    applyData(parsed, "粘贴");
+    applyData(parsed, "粘贴", makeSnapshotSource(text, "粘贴"));
     box.value = "";
   }
 
@@ -1395,7 +1472,7 @@
       var parsed = normalize(raw, target.url);
       log("article loaded from library:", target.url, parsed.title);
       closeAllModals();
-      applyData(parsed, target.title);
+      applyData(parsed, target.title, makeUrlSource(target.url, target.title));
     }).catch(function (err) {
       logError("loadSelectedArticle failed:", target.url, err);
       toast("文章载入失败：" + err.message);
@@ -1587,6 +1664,7 @@
 
   /* ---------- 进度记忆 ---------- */
   function persist() {
+    if (persistPaused) return;
     try {
       var saved = {
         idx: state.idx, showZh: state.showZh, showExplanation: state.showExplanation,
@@ -1594,39 +1672,98 @@
         auto: state.auto, mask: state.mask, voiceURI: state.voiceURI, rate: state.rate
       };
       localStorage.setItem(STORE_KEY, JSON.stringify(saved));
-      log("persist: saved", saved);
+      if (state.articleKey) progressMap[state.articleKey] = state.idx;
+      localStorage.setItem(ARTICLE_KEY, JSON.stringify({
+        last: normalizeSource(state.articleSource) || demoSource(),
+        progress: progressMap
+      }));
+      log("persist: saved", saved, "article", state.articleKey, "idx", state.idx);
     } catch (e) { logError("persist failed:", e); }
   }
 
   function restore() {
     try {
       var raw = localStorage.getItem(STORE_KEY);
-      if (!raw) { log("restore: no saved state"); return; }
-      var v = JSON.parse(raw);
-      if (v && typeof v.idx === "number") state.idx = v.idx;
-      state.showZh = !!(v && v.showZh);
-      state.showExplanation = !!(v && v.showExplanation);
-      state.showShot = !!(v && v.showShot);
-      state.auto = !!(v && v.auto);
-      state.mask = !!(v && v.mask);
-      if (v && typeof v.voiceURI === "string") state.voiceURI = v.voiceURI;
-      if (v && typeof v.rate === "number") {
-        state.rate = Math.min(2, Math.max(0.5, Math.round(v.rate * 10) / 10));
+      if (raw) {
+        var v = JSON.parse(raw);
+        if (v && typeof v.idx === "number") state.idx = v.idx;
+        state.showZh = !!(v && v.showZh);
+        state.showExplanation = !!(v && v.showExplanation);
+        state.showShot = !!(v && v.showShot);
+        state.auto = !!(v && v.auto);
+        state.mask = !!(v && v.mask);
+        if (v && typeof v.voiceURI === "string") state.voiceURI = v.voiceURI;
+        if (v && typeof v.rate === "number") {
+          state.rate = Math.min(2, Math.max(0.5, Math.round(v.rate * 10) / 10));
+        }
+        log("restore: loaded state", {
+          idx: state.idx, showZh: state.showZh, showExplanation: state.showExplanation,
+          showShot: state.showShot,
+          auto: state.auto, mask: state.mask, voiceURI: state.voiceURI, rate: state.rate
+        });
+      } else {
+        log("restore: no saved state");
       }
-      log("restore: loaded", {
-        idx: state.idx, showZh: state.showZh, showExplanation: state.showExplanation,
-        showShot: state.showShot,
-        auto: state.auto, mask: state.mask, voiceURI: state.voiceURI, rate: state.rate
-      });
+      var artRaw = localStorage.getItem(ARTICLE_KEY);
+      if (artRaw) {
+        var av = JSON.parse(artRaw);
+        savedArticle = normalizeSource(av && av.last);
+        if (av && av.progress && typeof av.progress === "object" && !Array.isArray(av.progress)) {
+          Object.keys(av.progress).forEach(function (k) {
+            var n = av.progress[k];
+            if (typeof n === "number" && isFinite(n) && n >= 0) progressMap[k] = Math.floor(n);
+          });
+        }
+        log("restore: article", savedArticle ? savedArticle.key : "(none)", "progress entries", Object.keys(progressMap).length);
+      } else {
+        log("restore: no saved article");
+      }
     } catch (e) { logError("restore failed:", e); }
+  }
+
+  function fallbackToDemo(msg) {
+    var demo;
+    try { demo = normalize(window.DEMO_DATA, location.href); }
+    catch (err) { logError("fallback demo invalid:", err); return; }
+    setArticleData(demo, demoSource());
+    if (msg) toast(msg);
+  }
+
+  function restoreArticle(src) {
+    if (src.type === "url") {
+      log("restore article: fetch", src.url);
+      fetch(src.url, { cache: "no-cache" }).then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      }).then(function (raw) {
+        var parsed = normalize(raw, src.url);
+        setArticleData(parsed, src);
+        toast("已恢复上次阅读：「" + parsed.title + "」");
+      }).catch(function (err) {
+        logError("restore article failed:", src.url, err);
+        fallbackToDemo("恢复上次文章失败，已回退示例：" + err.message);
+      });
+      return;
+    }
+    if (src.type === "snapshot" && src.text) {
+      try {
+        var parsed = normalize(JSON.parse(src.text), src.baseUrl || location.href);
+        setArticleData(parsed, src);
+        toast("已恢复上次阅读：「" + parsed.title + "」");
+      } catch (err) {
+        logError("restore snapshot failed:", err);
+        fallbackToDemo("恢复上次文章失败，已回退示例：" + err.message);
+      }
+    }
   }
 
   /* ---------- 装配 ---------- */
   function init() {
     log("init: start", document.readyState, location.href);
     loadLibs();
+    var demo;
     try {
-      state.data = normalize(window.DEMO_DATA, location.href);
+      demo = normalize(window.DEMO_DATA, location.href);
     } catch (err) {
       logError("demo data invalid:", err);
       $("sentence").textContent = "示例数据异常：" + err.message;
@@ -1634,7 +1771,12 @@
     }
 
     restore();
-    if (state.idx >= state.data.sentences.length) state.idx = 0;
+    state.data = demo;
+    state.articleSource = savedArticle || demoSource();
+    state.articleKey = state.articleSource.key || "demo";
+    state.idx = savedArticle
+      ? progressFor(state.articleKey, demo.sentences.length)
+      : Math.max(0, Math.min(state.idx, demo.sentences.length - 1));
 
     if ("speechSynthesis" in window) {
       populateVoices();
@@ -1647,7 +1789,9 @@
     $("sample-text").textContent = SAMPLE;
     $("btn-zh").classList.toggle("active", state.showZh);
     $("btn-auto").classList.toggle("active", state.auto);
+    persistPaused = true;
     render();
+    persistPaused = false;
 
     /* ?src= 载入同源 JSON；demo 数据先渲染作兜底 */
     var srcParam = new URLSearchParams(location.search).get("src");
@@ -1670,15 +1814,18 @@
           return r.json();
         }).then(function (raw) {
           log("src: JSON parsed");
-          state.data = normalize(raw, srcUrl.href);
-          if (state.idx >= state.data.sentences.length) state.idx = 0;
-          render();
-          toast("已载入 URL 文章：" + state.data.title);
+          var parsed = normalize(raw, srcUrl.href);
+          setArticleData(parsed, makeUrlSource(srcUrl.href, parsed.title));
+          toast("已载入 URL 文章：" + parsed.title);
         }).catch(function (err) {
           logError("src load failed:", srcUrl && srcUrl.href, err);
           toast("URL 载入失败：" + err.message);
         });
       }
+    } else if (savedArticle) {
+      restoreArticle(savedArticle);
+    } else {
+      persist();
     }
 
     $("btn-zh").addEventListener("click", function () {
