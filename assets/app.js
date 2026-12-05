@@ -296,7 +296,21 @@
     var nodes = $("sentence").querySelectorAll(".w");
     Array.prototype.forEach.call(nodes, function (el) {
       el.tabIndex = state.mask ? -1 : 0;
-      if (state.mask) return;
+      if (state.mask) {
+        // 遮挡时词卡会暴露拼写和释义，这里只发音，用来盲听单字
+        el.addEventListener("click", function (e) {
+          e.stopPropagation();
+          log("masked click: speak word", JSON.stringify(el.textContent));
+          speak(el.textContent);
+        });
+        el.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            speak(el.textContent);
+          }
+        });
+        return;
+      }
       el.addEventListener("click", function (e) {
         e.stopPropagation();
         openCard(el);

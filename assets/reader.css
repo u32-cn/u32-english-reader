@@ -191,8 +191,11 @@ h1 {
   backdrop-filter: blur(6px);
   cursor: default;
   user-select: none;
+  pointer-events: none;
 }
-.sentence.masked .w { pointer-events: none; }
+/* 遮挡只靠磨玻璃挡视线，词仍可点：点了只发音，不出词卡 */
+.sentence.masked { -webkit-user-select: none; user-select: none; }
+.sentence.masked .w { pointer-events: auto; }
 @supports not ((backdrop-filter: blur(6px)) or (-webkit-backdrop-filter: blur(6px))) {
   .sentence.masked { filter: blur(6px); user-select: none; }
   .sentence.masked::after { display: none; }
