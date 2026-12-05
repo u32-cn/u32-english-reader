@@ -760,6 +760,7 @@
   /* 浏览窗状态：展开项 / 选中项 / 滚动位置，持久化到 localStorage */
   var browseState = { sel: null, scrollTop: 0 };
   var desiredScroll = null;   // 树当前应处的 scrollTop；null = 不接管
+  var anchorReq = null;       // 重渲染后要重新放回视野的行 { kind, label }
   var scrollSaveTimer = 0;
   var revealBusy = false;
   var validateSel = false;
@@ -829,6 +830,11 @@
       /* 以「意图位置」为准：折叠瞬间 DOM 会被钳位，别把钳位值存下来 */
       var top = desiredScroll !== null ? desiredScroll
         : (box && !$("lib-modal").hidden ? box.scrollTop : browseState.scrollTop);
+      /* 位置不可能超过当前可滚动高度，越界值存下来会一直把树顶到底部 */
+      if (box) {
+        var maxTop = Math.max(0, box.scrollHeight - box.clientHeight);
+        if (top > maxTop) top = maxTop;
+      }
       browseState.sel = sel;
       browseState.scrollTop = top;
       localStorage.setItem(LIB_BROWSE_KEY, JSON.stringify({
@@ -843,8 +849,40 @@
   function applyTreeScroll() {
     var box = $("lib-tree");
     if (!box || desiredScroll === null) return;
-    if (Math.abs(box.scrollTop - desiredScroll) < 1) return;
-    box.scrollTop = desiredScroll;
+    /* 内容变矮（折叠 / 换窗口大小）后旧目标会越界，越界会被浏览器钳到最底部。
+       这里先夹到合法区间并回写，避免一直把树顶在底部。 */
+    var max = Math.max(0, box.scrollHeight - box.clientHeight);
+    var target = Math.max(0, Math.min(desiredScroll, max));
+    if (target !== desiredScroll) {
+      log("applyTreeScroll: clamp", desiredScroll, "->", target, "max", max);
+      desiredScroll = target;
+    }
+    if (Math.abs(box.scrollTop - target) < 1) return;
+    box.scrollTop = target;
+  }
+
+  /* 重渲染后把刚点的那一行重新放回视野，别让选中项跑到看不见的地方 */
+  function keepAnchorVisible() {
+    var req = anchorReq;
+    anchorReq = null;
+    if (!req) return;
+    var box = $("lib-tree");
+    if (!box) return;
+    var hit = null;
+    Array.prototype.forEach.call(box.querySelectorAll(".lib-item"), function (el) {
+      if (hit || !el.classList.contains("lib-" + req.kind)) return;
+      var lb = el.querySelector(".lib-label");
+      if (lb && lb.textContent === req.label) hit = el;
+    });
+    if (!hit) return;
+    var br = box.getBoundingClientRect();
+    var r = hit.getBoundingClientRect();
+    if (r.top >= br.top && r.bottom <= br.bottom) return;
+    var max = Math.max(0, box.scrollHeight - box.clientHeight);
+    var top = Math.max(0, Math.min(box.scrollTop + (r.top - br.top) - 8, max));
+    box.scrollTop = top;
+    desiredScroll = top;
+    log("keepAnchorVisible:", req.kind, JSON.stringify(req.label), "-> scrollTop", top);
   }
 
   function anyModalOpen() {
@@ -1385,6 +1423,7 @@
           }
           if (lib.state === "loading") { toast("索引读取中，稍等"); return; }
           libOpen[lKey] = !lOpen;
+          anchorReq = { kind: "lib", label: libLabel(lib) };
           saveBrowseState();
           renderLibTree();
         }
@@ -1404,6 +1443,7 @@
           err: sv.s.err,
           onToggle: function () {
             libOpen[sKey] = !sOpen;
+            anchorReq = { kind: "series", label: sv.s.name };
             saveBrowseState();
             if (!sOpen && sv.s.indexUrl && (sv.s.state !== "ok" || !sv.s.loaded)) {
               loadSeriesChildren(lib, sv.s);
@@ -1425,6 +1465,7 @@
             err: bv.b.err,
             onToggle: function () {
               libOpen[bKey] = !bOpen;
+              anchorReq = { kind: "book", label: bv.b.name };
               saveBrowseState();
               if (!bOpen && bv.b.indexUrl && (bv.b.state !== "ok" || !bv.b.loaded)) {
                 loadBookChildren(lib, bv.b);
@@ -1453,6 +1494,7 @@
               selected: selected,
               onClick: function () {
                 pick();
+                anchorReq = { kind: "article", label: a.title };
                 saveBrowseState();
                 renderLibTree();
               },
@@ -1474,6 +1516,7 @@
     }
     renderLibMeta();
 
+    keepAnchorVisible();
     applyTreeScroll();
   }
 
@@ -2084,11 +2127,16 @@
     $("btn-lib-load").addEventListener("click", loadSelectedArticle);
     $("lib-tree").addEventListener("scroll", function () {
       var t = this.scrollTop;
-      var max = this.scrollHeight - this.clientHeight;
-      /* 和回填目标一致 = 自己刚写进去的，忽略，别把旧位置冲掉 */
-      if (desiredScroll !== null && Math.abs(t - desiredScroll) < 1) return;
-      /* 折叠后内容变矮被浏览器钳位，不算用户滚动 */
-      if (desiredScroll !== null && t < desiredScroll && desiredScroll > max) return;
+      var max = Math.max(0, this.scrollHeight - this.clientHeight);
+      if (desiredScroll !== null) {
+        /* 内容变矮后旧目标越界：先把目标拉回合法区间，否则会一直把树顶在底部 */
+        if (desiredScroll > max) {
+          log("lib-tree scroll: stale target", desiredScroll, "-> max", max);
+          desiredScroll = max;
+        }
+        /* 和回填目标一致 = 自己刚写进去的，忽略，别把旧位置冲掉 */
+        if (Math.abs(t - desiredScroll) < 1) return;
+      }
       desiredScroll = t;
       if (scrollSaveTimer) clearTimeout(scrollSaveTimer);
       scrollSaveTimer = setTimeout(saveBrowseState, 150);
