@@ -325,6 +325,17 @@ h1 {
 }
 .nav-btn:hover { border-color: var(--accent); color: var(--accent); }
 
+/* 构建标识：用于快速判断浏览器是否加载了最新版 */
+.build {
+  text-align: center;
+  padding: 0 24px 16px;
+  font-size: 11px;
+  color: var(--muted);
+  opacity: .68;
+  letter-spacing: .04em;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- 词卡 ---------- */
 .wordcard {
   position: fixed;
@@ -711,6 +722,7 @@ code {
   .paper { padding: 32px 22px 30px; border-radius: 18px; }
   .sentence { font-size: clamp(19px, 5.6vw, 26px); }
   .controls { gap: 12px; padding: 12px 14px 24px; }
+  .build { padding: 0 14px 12px; }
   .primary { padding: 11px 24px; font-size: 14px; }
   .nav-btn { width: 40px; height: 40px; }
   .translation { font-size: 15px; padding: 13px 14px; }
