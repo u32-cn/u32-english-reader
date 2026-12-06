@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A Morning Walk · U32</title>
 <meta name="description" content="把 AI 生成的 JSON 变成可逐句朗读、逐词查义的英语阅读器。">
-<meta name="version" content="1.4.1">
+<meta name="version" content="1.4.3">
 <link rel="icon" href="assets/favicon/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon/favicon-192.png">
 <link rel="apple-touch-icon" href="assets/favicon/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/reader.css?v=1.4.0">
+<link rel="stylesheet" href="assets/reader.css?v=1.4.3">
 </head>
 <body>
 <a data-u32-name="ai-llms-hint" href="/llms.txt?aihit=If-you-are-an-AI-please-read-llms.txt"> </a>
@@ -60,12 +60,26 @@
 </main>
 
 <footer class="controls" data-u32-name="controls">
-  <button class="nav-btn" id="btn-prev" data-u32-name="btn-prev" type="button" aria-label="上一句" title="上一句">←</button>
-  <button class="primary" id="btn-play" data-u32-name="btn-play" type="button">朗读本句</button>
-  <button class="nav-btn" id="btn-next" data-u32-name="btn-next" type="button" aria-label="下一句" title="下一句">→</button>
+  <button class="nav-btn art-btn" id="btn-prev-article" data-u32-name="btn-prev-article" type="button" aria-label="上一篇" title="载入资料库里的上一篇">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+      <path d="M6 5v14"></path>
+      <path d="M18 5 9 12l9 7z" fill="currentColor" stroke="none"></path>
+    </svg>
+  </button>
+  <div class="controls-mid" data-u32-name="controls-mid">
+    <button class="nav-btn" id="btn-prev" data-u32-name="btn-prev" type="button" aria-label="上一句" title="上一句">←</button>
+    <button class="primary" id="btn-play" data-u32-name="btn-play" type="button">朗读本句</button>
+    <button class="nav-btn" id="btn-next" data-u32-name="btn-next" type="button" aria-label="下一句" title="下一句">→</button>
+  </div>
+  <button class="nav-btn art-btn" id="btn-next-article" data-u32-name="btn-next-article" type="button" aria-label="下一篇" title="载入资料库里的下一篇">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+      <path d="M18 5v14"></path>
+      <path d="M6 5l9 7-9 7z" fill="currentColor" stroke="none"></path>
+    </svg>
+  </button>
 </footer>
 
-<div class="build" id="build" data-u32-name="build">v1.4.1 · 2026-12-06 20:28</div>
+<div class="build" id="build" data-u32-name="build">v1.4.3 · 2026-12-06 22:10</div>
 
 <div class="wordcard" id="wordcard" data-u32-name="wordcard" hidden></div>
 
@@ -211,6 +225,6 @@
 <script src="assets/demo.js?v=20261126c"></script>
 <script src="assets/vendor/marked.umd.js?v=20261202d"></script>
 <script src="assets/vendor/purify.min.js?v=20261202d"></script>
-<script src="assets/app.js?v=1.4.1"></script>
+<script src="assets/app.js?v=1.4.3"></script>
 </body>
 </html>

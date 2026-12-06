@@ -91,6 +91,12 @@
   var touchLastFlipAt = 0;
   var touchState = null;       // 当前手势：{ y, over, lastDir, lastTop, flipped, blocked }
 
+  /* ---------- 触摸横向滑动：切换上一篇 / 下一篇 ---------- */
+  var SWIPE_AXIS_MIN = 12;     // 判定手势方向（横/竖）的最小位移
+  var HSWIPE_MIN_DX = 72;      // 横向滑动切篇阈值
+  var touchLastArticleAt = 0;
+  var TOUCH_ARTICLE_COOLDOWN_MS = 500;
+
   function log() {
     if (!LOG_ENABLED) return;
     var args = Array.prototype.slice.call(arguments);
@@ -121,6 +127,7 @@
   var pronRows = [];      // 弹窗展示用：[{ key, say, from }]
   var lastAnimIdx = -1;   // 上一次播放翻句动画时的句序号
   var lastRenderKey = ""; // 上一次渲染的「文章 + 句序号」，用来判断是否需要打断播放
+  var suppressAutoOnce = false; // 跨篇时先不自动读，等中文提示播完再读
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -352,7 +359,7 @@
     syncMoreBadge();
     bindWords();
     closeCard();
-    if (state.auto) playSentence();
+    if (state.auto && !suppressAutoOnce) playSentence();
     persist();
   }
 
@@ -721,6 +728,7 @@
 
   function stopPlayback() {
     stopAudio();
+    stopNotice();
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     clearReading();
   }
@@ -824,6 +832,96 @@
     });
   }
 
+  /* ---------- 中文提示音（小米 MiMo 预生成，不走 Web Speech） ---------- */
+  /* 四句固定提示，构建时生成；运行时只播本地 mp3，保证手机兼容和零延迟 */
+  var NOTICE_SRC = {
+    prev: "assets/voice/prev.mp3",
+    next: "assets/voice/next.mp3",
+    first: "assets/voice/first.mp3",
+    last: "assets/voice/last.mp3"
+  };
+  var noticeEl = null;
+  var noticeToken = 0;
+  var noticeUnlockTried = false;
+
+  function getNoticeEl() {
+    if (noticeEl) return noticeEl;
+    noticeEl = new Audio();
+    noticeEl.preload = "auto";
+    return noticeEl;
+  }
+
+  function stopNotice() {
+    noticeToken++;
+    if (!noticeEl) return;
+    noticeEl.onended = null;
+    noticeEl.onerror = null;
+    try { noticeEl.pause(); noticeEl.currentTime = 0; } catch (e) {}
+  }
+
+  /* 手机首次手势时静音播一下，解锁同一个元素，之后异步播放不会被拦 */
+  function unlockNoticeOnce() {
+    if (noticeUnlockTried) return;
+    noticeUnlockTried = true;
+    var el = getNoticeEl();
+    var token = noticeToken;
+    el.muted = true;
+    el.src = silentWav();
+    var p = el.play();
+    if (!p || typeof p.then !== "function") { el.muted = false; return; }
+    p.then(function () {
+      if (noticeToken !== token) return;
+      try { el.pause(); el.currentTime = 0; } catch (e) {}
+      log("notice audio: unlocked");
+    }).catch(function (err) {
+      logError("notice audio: unlock failed", err && err.name);
+    }).then(function () {
+      el.muted = false;
+    });
+  }
+
+  function playNotice(kind, after) {
+    var src = NOTICE_SRC[kind];
+    if (!src) {
+      if (typeof after === "function") after();
+      return;
+    }
+    var el = getNoticeEl();
+    var token = ++noticeToken;
+    var done = false;
+    var afterTimer = 0;
+    function finish() {
+      if (done) return;
+      done = true;
+      if (afterTimer) { clearTimeout(afterTimer); afterTimer = 0; }
+      if (typeof after === "function") after();
+    }
+    el.onended = function () {
+      if (token !== noticeToken) return;
+      log("notice: end", kind);
+      finish();
+    };
+    el.onerror = function () {
+      if (token !== noticeToken) return;
+      logError("notice: load error", src);
+      finish();
+    };
+    /* 有的浏览器播完不回调 onended，兜底避免「自动」卡住 */
+    if (typeof after === "function") afterTimer = setTimeout(finish, 6000);
+    el.muted = false;
+    try { el.currentTime = 0; } catch (e) {}
+    el.src = src;
+    log("notice: play", kind, src);
+    var p = el.play();
+    if (p && typeof p.catch === "function") {
+      p.catch(function (err) {
+        if (token !== noticeToken) return;
+        logError("notice: play blocked", err && err.name, src);
+        finish();
+      });
+    }
+  }
+
   /* ---------- 导航 ---------- */
   function go(delta) {
     var total = state.data.sentences.length;
@@ -864,6 +962,7 @@
     if (b && b.indexUrl) chain.push(b.indexUrl);
     return {
       title: a.title, level: a.level || "", url: a.url, chain: chain,
+      path: lib.name + " › " + s.name + " › " + b.name,
       libUrl: resolveUrl(lib.url), libName: libLabel(lib)
     };
   }
@@ -1024,12 +1123,21 @@
       var parsed = normalize(raw, ref.url);
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
       clearReading();
+      suppressAutoOnce = true;
       setArticleData(parsed, makeUrlSource(ref.url, ref.title, {
         libUrl: ref.libUrl, libName: ref.libName, chain: ref.chain
       }), pos);
+      suppressAutoOnce = false;
       closeAllModals();
-      toast((dir === "prev" ? "上一篇：" : "下一篇：") + "《" + parsed.title + "》" +
-        (pos === "last" ? "（末句）" : ""));
+      /* 资料库浏览窗的选中项跟着切到新文章 */
+      syncBrowseSelection({
+        title: parsed.title, level: ref.level, url: ref.url, path: ref.path,
+        chain: ref.chain, libUrl: ref.libUrl, libName: ref.libName
+      });
+      var msg = (dir === "prev" ? "上一篇：" : "下一篇：") + parsed.title;
+      toast(msg);
+      stopPlayback();   // 先停掉自动模式刚起播的句子，别和提示音叠在一起
+      playNotice(dir === "prev" ? "prev" : "next", state.auto ? playSentence : null);
       log("cross article:", dir, ref.url, "pos", pos);
     }).catch(function (err) {
       logError("cross article failed:", ref.url, err);
@@ -1045,11 +1153,22 @@
       clearTimeout(slow);
       if (res && res.article) { openAdjacent(res.article, "first", "next"); return; }
       var msg = "已是本资料库最后一篇";
-      if (!res || res.reason === "nolib") msg = "已是最后一句（独立载入的文章）";
-      else if (res.reason === "lib-missing") msg = "找不到所属资料库，无法跳转";
-      else if (res.reason === "unlocatable") msg = "无法定位当前文章，无法跳转";
-      else if (res.reason === "index-error") msg = "读取目录失败，无法跳转";
+      var atEdge = true;
+      if (!res || res.reason === "nolib") {
+        msg = "已是最后一句（独立载入的文章）";
+        atEdge = false;
+      } else if (res.reason === "lib-missing") {
+        msg = "找不到所属资料库，无法跳转";
+        atEdge = false;
+      } else if (res.reason === "unlocatable") {
+        msg = "无法定位当前文章，无法跳转";
+        atEdge = false;
+      } else if (res.reason === "index-error") {
+        msg = "读取目录失败，无法跳转";
+        atEdge = false;
+      }
       toast(msg);
+      if (atEdge) { stopPlayback(); playNotice("last"); }
       crossBusy = false;
     }).catch(function (err) {
       clearTimeout(slow);
@@ -1065,13 +1184,24 @@
     var slow = setTimeout(function () { toast("正在读取目录…"); }, 400);
     findNeighbor(-1).then(function (res) {
       clearTimeout(slow);
-      if (res && res.article) { openAdjacent(res.article, "last", "prev"); return; }
+      if (res && res.article) { openAdjacent(res.article, "first", "prev"); return; }
       var msg = "已是本资料库第一篇";
-      if (!res || res.reason === "nolib") msg = "已是第一句（独立载入的文章）";
-      else if (res.reason === "lib-missing") msg = "找不到所属资料库，无法跳转";
-      else if (res.reason === "unlocatable") msg = "无法定位当前文章，无法跳转";
-      else if (res.reason === "index-error") msg = "读取目录失败，无法跳转";
+      var atEdge = true;
+      if (!res || res.reason === "nolib") {
+        msg = "已是第一句（独立载入的文章）";
+        atEdge = false;
+      } else if (res.reason === "lib-missing") {
+        msg = "找不到所属资料库，无法跳转";
+        atEdge = false;
+      } else if (res.reason === "unlocatable") {
+        msg = "无法定位当前文章，无法跳转";
+        atEdge = false;
+      } else if (res.reason === "index-error") {
+        msg = "读取目录失败，无法跳转";
+        atEdge = false;
+      }
       toast(msg);
+      if (atEdge) { stopPlayback(); playNotice("first"); }
       crossBusy = false;
     }).catch(function (err) {
       clearTimeout(slow);
@@ -1175,7 +1305,12 @@
     if (e.touches.length !== 1) { touchState = null; return; }
     var t = e.touches[0];
     touchState = {
+      x: t.clientX,
       y: t.clientY,
+      x0: t.clientX,
+      y0: t.clientY,
+      axis: "",          // 本次手势锁定为 "x"（切篇）或 "y"（翻句/滚动）
+      hover: 0,          // 横向累计位移（带符号）
       over: 0,
       lastDir: 0,
       lastTop: docScroller().scrollTop,
@@ -1188,9 +1323,34 @@
     var s = touchState;
     if (!s || s.blocked || s.flipped) return;
     if (e.touches.length !== 1) { touchState = null; return; }
+    var x = e.touches[0].clientX;
     var y = e.touches[0].clientY;
+    var dx = x - s.x;
     var dy = y - s.y;
+    s.x = x;
     s.y = y;
+
+    if (!s.axis) {
+      if (Math.abs(x - s.x0) < SWIPE_AXIS_MIN && Math.abs(y - s.y0) < SWIPE_AXIS_MIN) return;
+      s.axis = Math.abs(x - s.x0) > Math.abs(y - s.y0) ? "x" : "y";
+    }
+
+    /* 横向：左滑 = 下一篇，右滑 = 上一篇 */
+    if (s.axis === "x") {
+      s.hover += dx;
+      if (Math.abs(s.hover) < HSWIPE_MIN_DX) return;
+      var nowX = Date.now();
+      if (nowX - touchLastArticleAt < TOUCH_ARTICLE_COOLDOWN_MS) return;
+      var adir = s.hover < 0 ? 1 : -1;
+      s.flipped = true;
+      touchLastArticleAt = nowX;
+      log("touch: horizontal swipe", adir > 0 ? "next article" : "prev article",
+        "dx", Math.round(s.hover));
+      if (adir > 0) nextArticle();
+      else prevArticle();
+      return;
+    }
+
     if (Math.abs(dy) < 0.5) return;
 
     var dir = dy < 0 ? 1 : -1;               // 手指上移 = 下一句
@@ -1302,6 +1462,7 @@
 
   /* 浏览窗状态：展开项 / 选中项 / 滚动位置，持久化到 localStorage */
   var browseState = { sel: null, scrollTop: 0 };
+  var revealSelScroll = false;  // 跨篇跳转后，下次打开浏览窗要把新的选中项滚进视野
   var desiredScroll = null;   // 树当前应处的 scrollTop；null = 不接管
   var anchorReq = null;       // 重渲染后要重新放回视野的行 { kind, label }
   var scrollSaveTimer = 0;
@@ -1407,6 +1568,26 @@
     box.scrollTop = target;
   }
 
+  /* 跨篇后把浏览窗的选中项同步到新文章，下次打开资料库就是它 */
+  function syncBrowseSelection(ref) {
+    if (!ref || typeof ref.url !== "string" || !ref.url) return;
+    browseState.sel = {
+      title: typeof ref.title === "string" ? ref.title : "",
+      level: typeof ref.level === "string" ? ref.level : "",
+      url: ref.url,
+      path: typeof ref.path === "string" ? ref.path : "",
+      chain: Array.isArray(ref.chain) ? ref.chain.filter(function (u) {
+        return typeof u === "string" && u;
+      }) : [],
+      libUrl: typeof ref.libUrl === "string" ? ref.libUrl : "",
+      libName: typeof ref.libName === "string" ? ref.libName : ""
+    };
+    browseState.scrollTop = 0;
+    revealSelScroll = true;
+    saveBrowseState();
+    log("syncBrowseSelection:", ref.title, ref.url);
+  }
+
   /* 重渲染后把刚点的那一行重新放回视野，别让选中项跑到看不见的地方 */
   function keepAnchorVisible() {
     var req = anchorReq;
@@ -1429,6 +1610,24 @@
     box.scrollTop = top;
     desiredScroll = top;
     log("keepAnchorVisible:", req.kind, JSON.stringify(req.label), "-> scrollTop", top);
+  }
+
+  /* 跨篇后首次打开浏览窗：选中项所在行已展开，把它滚进视野 */
+  function revealSelectionScroll() {
+    if (!revealSelScroll) return;
+    var box = $("lib-tree");
+    if (!box) return;
+    var hit = box.querySelector(".lib-item.selected");
+    if (!hit) return;
+    var br = box.getBoundingClientRect();
+    var r = hit.getBoundingClientRect();
+    if (r.top >= br.top && r.bottom <= br.bottom) { revealSelScroll = false; return; }
+    var max = Math.max(0, box.scrollHeight - box.clientHeight);
+    var top = Math.max(0, Math.min(box.scrollTop + (r.top - br.top) - 8, max));
+    box.scrollTop = top;
+    desiredScroll = top;
+    revealSelScroll = false;
+    log("revealSelectionScroll: -> scrollTop", top);
   }
 
   function anyModalOpen() {
@@ -1771,12 +1970,14 @@
       revealBusy = false;
       renderLibTree();
       applyTreeScroll();
+      revealSelectionScroll();
       validateSavedSelection();
     }).catch(function (err) {
       revealBusy = false;
       logError("revealSavedSelection failed:", err);
       renderLibTree();
       applyTreeScroll();
+      revealSelectionScroll();
       validateSavedSelection();
     });
   }
@@ -2628,9 +2829,12 @@
     var chkAudio = $("chk-audio");
     if (chkAudio) chkAudio.checked = state.preferAudio;
 
-    /* 移动端首次手势时静音解锁音频元素，之后「自动」也能直接播音频 */
+    /* 移动端首次手势时静音解锁音频元素，之后「自动」和提示音也能直接播 */
     ["pointerdown", "touchstart", "keydown"].forEach(function (ev) {
-      document.addEventListener(ev, unlockAudioOnce, { passive: true });
+      document.addEventListener(ev, function () {
+        unlockAudioOnce();
+        unlockNoticeOnce();
+      }, { passive: true });
     });
 
     $("prompt-text").textContent = PROMPT;
@@ -2714,6 +2918,8 @@
     });
     $("btn-prev").addEventListener("click", function () { go(-1); });
     $("btn-next").addEventListener("click", function () { go(1); });
+    $("btn-prev-article").addEventListener("click", prevArticle);
+    $("btn-next-article").addEventListener("click", nextArticle);
 
     $("btn-load").addEventListener("click", function () { closeTools(); openBrowse(); });
     $("btn-pron").addEventListener("click", function () { closeTools(); openPron(); });

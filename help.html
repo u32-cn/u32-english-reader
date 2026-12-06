@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon/favicon-192.png">
 <link rel="apple-touch-icon" href="assets/favicon/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/reader.css?v=1.3.1">
+<link rel="stylesheet" href="assets/reader.css?v=1.4.3">
 <style>
   .help { width: min(920px, 100%); margin: 0 auto; padding: 8px 20px 56px; }
   .hero { text-align: center; padding: 26px 0 24px; }
@@ -231,7 +231,7 @@
     <table class="keys">
       <tr><th>按键</th><th>作用</th></tr>
       <tr><td><kbd>→</kbd></td><td>下一句；本句是末句时载入资料库里的下一篇</td></tr>
-      <tr><td><kbd>←</kbd></td><td>上一句；本句是首句时回到上一篇（末句）</td></tr>
+      <tr><td><kbd>←</kbd></td><td>上一句；本句是首句时回到上一篇（第 1 句）</td></tr>
       <tr><td><kbd>↑</kbd></td><td>语速 +0.1×（上限 2.0×）</td></tr>
       <tr><td><kbd>↓</kbd></td><td>语速 −0.1×（下限 0.5×）</td></tr>
       <tr><td><kbd>空格</kbd></td><td>朗读当前句（长按不会重复触发）</td></tr>
@@ -239,8 +239,9 @@
       <tr><td><kbd>Enter</kbd> / <kbd>空格</kbd>（词卡上的词获得焦点时）</td><td>打开该词的词卡</td></tr>
       <tr><td>鼠标滚轮 / 触控板</td><td>先滚动正文；滚到句尾（或句首）后再滚一轮才翻句，一次只翻一句；末句继续滚会载入下一篇</td></tr>
       <tr><td>手机上滑 / 下滑</td><td>先滚动正文；触底（或到顶）后继续拖 56px 翻下一句（或上一句），同一次拖动就能完成；末句继续滑会载入下一篇</td></tr>
+      <tr><td>手机左滑 / 右滑</td><td>切换文章：左滑载入下一篇，右滑载入上一篇（横向拖动超过 72px 触发）</td></tr>
     </table>
-    <div class="tip"><b>跨篇翻页</b>文章从资料库打开时，末句继续按 <kbd>→</kbd>、点右箭头、继续下滚或上滑，都会载入同一资料库的下一篇；首句反向操作回到上一篇的末句。到库首/库尾只提示、不动作。示例文章、粘贴或本地文件载入的文章没有资料库位置，到首末句只提示。</div>
+    <div class="tip"><b>跨篇翻页</b>文章从资料库打开时，末句继续按 <kbd>→</kbd>、点右箭头、继续下滚或上滑，都会载入同一资料库的下一篇；首句反向操作回到上一篇，两篇都从第 1 句开始。底部一行控件最左、最右各有一个切篇图标按钮（<code>|◀</code> / <code>▶|</code>），随时可以切篇。到库首/库尾只提示、不动作，并播放小米 MiMo 预生成的短提示音（「第一篇 / 最后一篇」）；每次切篇成功播放「上一篇 / 下一篇」，不走浏览器 Web Speech。示例文章、粘贴或本地文件载入的文章没有资料库位置，到首末句只提示。</div>
     <div class="tip"><b>失效场景</b>焦点在输入框 / 下拉框 / 按钮 / 链接上时，翻句、语速、朗读快捷键会被跳过（防止误触）。点一下页面空白处让焦点回到正文即可。另外载入面板打开时快捷键也不响应，先 <kbd>Esc</kbd> 关掉。滚轮和滑动同理：弹窗、音色面板、输入框、词卡、解析区里滚动不翻句。</div>
   </section>
 
@@ -254,6 +255,7 @@
       <tr><td>Chrome</td><td>只有内置的「Google 普通话/英语」语音，走谷歌服务器，<b>中国国内通常根本连不上</b></td><td>选它朗读直接无声或报错；音色列表里几乎没有本地英语音色</td></tr>
     </table>
     <div class="answer"><b>解法相同</b>给 Windows 装上本地英语语音包，然后选 <code>Microsoft Mark</code> / <code>Zira</code> / <code>David</code>（en-US，名字里没有 Online），朗读就不走网络——Edge 里摆脱在线延迟，Chrome 里从「完全没声」变成正常朗读。</div>
+    <p class="tip">本节只影响英文正文朗读。切篇和库首/库尾的提示音是打包好的本地 mp3（小米 MiMo 预生成），不受浏览器语音和系统语音包影响。</p>
 
     <h3>已装好：直接切换（30 秒）</h3>
     <ol class="steps">
