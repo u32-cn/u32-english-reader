@@ -181,10 +181,19 @@
     return { type: "demo", key: "demo", label: "示例文章" };
   }
 
-  function makeUrlSource(url, label) {
+  function makeUrlSource(url, label, extra) {
     var abs;
     try { abs = new URL(url, location.href).href; } catch (e) { abs = String(url); }
-    return { type: "url", key: "url:" + abs, url: abs, label: label || "" };
+    var src = { type: "url", key: "url:" + abs, url: abs, label: label || "" };
+    /* 资料库上下文：用「库 → 系列 → 书」定位邻篇，刷新后也不丢 */
+    if (extra && typeof extra === "object") {
+      if (typeof extra.libUrl === "string" && extra.libUrl) src.libUrl = extra.libUrl;
+      if (typeof extra.libName === "string" && extra.libName) src.libName = extra.libName;
+      if (Array.isArray(extra.chain)) {
+        src.chain = extra.chain.filter(function (u) { return typeof u === "string" && u; });
+      }
+    }
+    return src;
   }
 
   function makeSnapshotSource(text, label) {
@@ -202,10 +211,17 @@
     if (src.type === "url" && typeof src.url === "string" && src.url) {
       var abs;
       try { abs = new URL(src.url, location.href).href; } catch (e) { return null; }
-      return {
+      var out = {
         type: "url", key: "url:" + abs, url: abs,
         label: typeof src.label === "string" ? src.label : ""
       };
+      /* 老数据没有这些字段：不补，行为退化为「不跨篇」 */
+      if (typeof src.libUrl === "string" && src.libUrl) out.libUrl = src.libUrl;
+      if (typeof src.libName === "string" && src.libName) out.libName = src.libName;
+      if (Array.isArray(src.chain)) {
+        out.chain = src.chain.filter(function (u) { return typeof u === "string" && u; });
+      }
+      return out;
     }
     if (src.type === "snapshot" && typeof src.key === "string" && src.key) {
       return {
@@ -224,14 +240,17 @@
     return Math.min(Math.floor(n), total - 1);
   }
 
-  function setArticleData(obj, source) {
+  function setArticleData(obj, source, pos) {
     state.data = obj;
     state.articleSource = normalizeSource(source) || demoSource();
     state.articleKey = state.articleSource.key || "demo";
     applyPronState(obj.pronunciation);
     checkPronCoverage(obj);
-    state.idx = progressFor(state.articleKey, obj.sentences.length);
-    log("setArticleData:", state.articleSource.type, state.articleKey, "idx", state.idx);
+    var total = obj.sentences.length;
+    if (pos === "first") state.idx = 0;
+    else if (pos === "last") state.idx = total - 1;
+    else state.idx = progressFor(state.articleKey, total);
+    log("setArticleData:", state.articleSource.type, state.articleKey, "idx", state.idx, "pos", pos || "resume");
     render();
   }
 
@@ -290,6 +309,13 @@
     $("btn-mask").setAttribute("aria-pressed", String(state.mask));
     $("btn-auto").classList.toggle("active", state.auto);
     $("progress").textContent = (state.idx + 1) + " / " + state.data.sentences.length;
+    /* 首末句提示：点了会跨篇，别让用户以为没反应 */
+    var atStart = state.idx === 0;
+    var atEnd = state.idx === state.data.sentences.length - 1;
+    $("btn-prev").title = atStart ? "上一篇" : "上一句";
+    $("btn-prev").setAttribute("aria-label", atStart ? "上一篇" : "上一句");
+    $("btn-next").title = atEnd ? "下一篇" : "下一句";
+    $("btn-next").setAttribute("aria-label", atEnd ? "下一篇" : "下一句");
     syncMoreBadge();
     bindWords();
     closeCard();
@@ -630,14 +656,258 @@
 
   /* ---------- 导航 ---------- */
   function go(delta) {
+    var total = state.data.sentences.length;
     var next = state.idx + delta;
-    if (next < 0 || next >= state.data.sentences.length) {
-      log("go: ignored, out of range", delta, "from", state.idx);
+    if (next >= 0 && next < total) {
+      log("go:", delta, "from", state.idx, "to", next);
+      state.idx = next;
+      render();
       return;
     }
-    log("go:", delta, "from", state.idx, "to", next);
-    state.idx = next;
-    render();
+    if (delta > 0) nextArticle();
+    else prevArticle();
+  }
+
+  /* ---------- 跨篇导航 ----------
+   * 只在「当前文章所属资料库」内前后走：系列 → 书 → 文章。
+   * 滚轮不经过 go() 的越界分支，仍然保持原生滚动，不会误跨篇。 */
+  var crossBusy = false;
+
+  function ensureSeries(lib, s) {
+    if (!s.indexUrl) return Promise.resolve();
+    return loadSeriesChildren(lib, s).then(function () {
+      if (s.state === "error") throw new Error(s.err || "系列目录读取失败");
+    });
+  }
+
+  function ensureBook(lib, b) {
+    if (!b.indexUrl) return Promise.resolve();
+    return loadBookChildren(lib, b).then(function () {
+      if (b.state === "error") throw new Error(b.err || "书目录读取失败");
+    });
+  }
+
+  function articleRef(lib, s, b, a) {
+    var chain = [];
+    if (s && s.indexUrl) chain.push(s.indexUrl);
+    if (b && b.indexUrl) chain.push(b.indexUrl);
+    return {
+      title: a.title, level: a.level || "", url: a.url, chain: chain,
+      libUrl: resolveUrl(lib.url), libName: libLabel(lib)
+    };
+  }
+
+  function firstArticleOfBook(lib, s, b) {
+    return ensureBook(lib, b).then(function () {
+      var arts = b.articles || [];
+      return arts.length ? articleRef(lib, s, b, arts[0]) : null;
+    });
+  }
+
+  function lastArticleOfBook(lib, s, b) {
+    return ensureBook(lib, b).then(function () {
+      var arts = b.articles || [];
+      return arts.length ? articleRef(lib, s, b, arts[arts.length - 1]) : null;
+    });
+  }
+
+  /* 在资料库里定位当前文章：先扫已加载数据，v2 再按保存的链补拉子索引 */
+  function locateArticle(lib, idx, src) {
+    var want = resolveUrl(src.url);
+    var chain = src.chain || [];
+    var sWant = chain[0] ? resolveUrl(chain[0]) : "";
+    var bWant = chain[1] ? resolveUrl(chain[1]) : "";
+    var si, bi, ai, i, j, k;
+
+    for (i = 0; i < idx.series.length; i++) {
+      var books = idx.series[i].books || [];
+      for (j = 0; j < books.length; j++) {
+        var arts = books[j].articles || [];
+        for (k = 0; k < arts.length; k++) {
+          if (arts[k] && resolveUrl(arts[k].url) === want) return Promise.resolve({ si: i, bi: j, ai: k });
+        }
+      }
+    }
+    if (!sWant) return Promise.resolve(null);
+
+    si = -1;
+    for (i = 0; i < idx.series.length; i++) {
+      if (idx.series[i].indexUrl && resolveUrl(idx.series[i].indexUrl) === sWant) { si = i; break; }
+    }
+    if (si < 0) return Promise.resolve(null);
+
+    var s = idx.series[si];
+    return ensureSeries(lib, s).then(function () {
+      bi = -1;
+      for (j = 0; j < s.books.length; j++) {
+        if (bWant && s.books[j].indexUrl && resolveUrl(s.books[j].indexUrl) === bWant) { bi = j; break; }
+      }
+      if (bi < 0) return null;
+      var b = s.books[bi];
+      return ensureBook(lib, b).then(function () {
+        var list = b.articles || [];
+        for (k = 0; k < list.length; k++) {
+          if (resolveUrl(list[k].url) === want) return { si: si, bi: bi, ai: k };
+        }
+        return null;
+      });
+    });
+  }
+
+  function stepNext(lib, idx, pos) {
+    var s = idx.series[pos.si];
+    var b = s.books[pos.bi];
+    var i;
+    if (pos.ai + 1 < (b.articles || []).length) {
+      return Promise.resolve({ article: articleRef(lib, s, b, b.articles[pos.ai + 1]) });
+    }
+    var seq = Promise.resolve(null);
+    for (i = pos.bi + 1; i < s.books.length; i++) {
+      seq = seq.then((function (book) {
+        return function (got) {
+          if (got) return got;
+          return firstArticleOfBook(lib, s, book).then(function (a) {
+            return a ? { article: a } : null;
+          });
+        };
+      })(s.books[i]));
+    }
+    for (i = pos.si + 1; i < idx.series.length; i++) {
+      seq = seq.then((function (series) {
+        return function (got) {
+          if (got) return got;
+          return ensureSeries(lib, series).then(function () {
+            if (!series.books.length) return null;
+            return firstArticleOfBook(lib, series, series.books[0]).then(function (a) {
+              return a ? { article: a } : null;
+            });
+          });
+        };
+      })(idx.series[i]));
+    }
+    return seq.then(function (got) { return got || { reason: "edge" }; });
+  }
+
+  function stepPrev(lib, idx, pos) {
+    var s = idx.series[pos.si];
+    var b = s.books[pos.bi];
+    var i;
+    if (pos.ai > 0) {
+      return Promise.resolve({ article: articleRef(lib, s, b, b.articles[pos.ai - 1]) });
+    }
+    var seq = Promise.resolve(null);
+    for (i = pos.bi - 1; i >= 0; i--) {
+      seq = seq.then((function (book) {
+        return function (got) {
+          if (got) return got;
+          return lastArticleOfBook(lib, s, book).then(function (a) {
+            return a ? { article: a } : null;
+          });
+        };
+      })(s.books[i]));
+    }
+    for (i = pos.si - 1; i >= 0; i--) {
+      seq = seq.then((function (series) {
+        return function (got) {
+          if (got) return got;
+          return ensureSeries(lib, series).then(function () {
+            if (!series.books.length) return null;
+            var last = series.books[series.books.length - 1];
+            return lastArticleOfBook(lib, series, last).then(function (a) {
+              return a ? { article: a } : null;
+            });
+          });
+        };
+      })(idx.series[i]));
+    }
+    return seq.then(function (got) { return got || { reason: "edge" }; });
+  }
+
+  function findNeighbor(dir) {
+    var src = state.articleSource;
+    if (!src || src.type !== "url" || !src.libUrl) return Promise.resolve({ reason: "nolib" });
+    var want = resolveUrl(src.libUrl);
+    var lib = null;
+    for (var i = 0; i < libs.length; i++) {
+      if (resolveUrl(libs[i].url) === want) { lib = libs[i]; break; }
+    }
+    if (!lib) return Promise.resolve({ reason: "lib-missing" });
+    return fetchIndex(lib).then(function (idx) {
+      return locateArticle(lib, idx, src).then(function (pos) {
+        if (!pos) return { reason: "unlocatable" };
+        return dir > 0 ? stepNext(lib, idx, pos) : stepPrev(lib, idx, pos);
+      });
+    }).catch(function (err) {
+      logError("findNeighbor failed:", dir, err);
+      return { reason: "index-error", error: err };
+    });
+  }
+
+  function openAdjacent(ref, pos, dir) {
+    if (!ref || !ref.url) { crossBusy = false; return; }
+    toast(dir === "prev" ? "正在载入上一篇…" : "正在载入下一篇…");
+    fetch(ref.url, { cache: "no-cache" }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (raw) {
+      var parsed = normalize(raw, ref.url);
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      clearReading();
+      setArticleData(parsed, makeUrlSource(ref.url, ref.title, {
+        libUrl: ref.libUrl, libName: ref.libName, chain: ref.chain
+      }), pos);
+      closeAllModals();
+      toast((dir === "prev" ? "上一篇：" : "下一篇：") + "《" + parsed.title + "》" +
+        (pos === "last" ? "（末句）" : ""));
+      log("cross article:", dir, ref.url, "pos", pos);
+    }).catch(function (err) {
+      logError("cross article failed:", ref.url, err);
+      toast("跳转失败：" + err.message);
+    }).then(function () { crossBusy = false; });
+  }
+
+  function nextArticle() {
+    if (crossBusy) return;
+    crossBusy = true;   // 异步查找开始前就上锁，连点不会跳两篇
+    var slow = setTimeout(function () { toast("正在读取目录…"); }, 400);
+    findNeighbor(1).then(function (res) {
+      clearTimeout(slow);
+      if (res && res.article) { openAdjacent(res.article, "first", "next"); return; }
+      var msg = "已是本资料库最后一篇";
+      if (!res || res.reason === "nolib") msg = "已是最后一句（独立载入的文章）";
+      else if (res.reason === "lib-missing") msg = "找不到所属资料库，无法跳转";
+      else if (res.reason === "unlocatable") msg = "无法定位当前文章，无法跳转";
+      else if (res.reason === "index-error") msg = "读取目录失败，无法跳转";
+      toast(msg);
+      crossBusy = false;
+    }).catch(function (err) {
+      clearTimeout(slow);
+      logError("nextArticle failed:", err);
+      toast("跳转失败：" + err.message);
+      crossBusy = false;
+    });
+  }
+
+  function prevArticle() {
+    if (crossBusy) return;
+    crossBusy = true;
+    var slow = setTimeout(function () { toast("正在读取目录…"); }, 400);
+    findNeighbor(-1).then(function (res) {
+      clearTimeout(slow);
+      if (res && res.article) { openAdjacent(res.article, "last", "prev"); return; }
+      var msg = "已是本资料库第一篇";
+      if (!res || res.reason === "nolib") msg = "已是第一句（独立载入的文章）";
+      else if (res.reason === "lib-missing") msg = "找不到所属资料库，无法跳转";
+      else if (res.reason === "unlocatable") msg = "无法定位当前文章，无法跳转";
+      else if (res.reason === "index-error") msg = "读取目录失败，无法跳转";
+      toast(msg);
+      crossBusy = false;
+    }).catch(function (err) {
+      clearTimeout(slow);
+      logError("prevArticle failed:", err);
+      toast("跳转失败：" + err.message);
+      crossBusy = false;
+    });
   }
 
   /* ---------- 滚轮翻句 ---------- */
@@ -749,9 +1019,11 @@
   var LIB_HIDDEN_KEY = "en-reader.libraries.hidden.v1";
   var DEFAULT_LIB_URL = "library/library.json";
   var OFFICIAL_LIB_URL = "https://u32-english-reader-official-library.u32.cn/library.json";
+  var DAILY_LIB_URL = "https://u32-english-reader-daily-news-library.u32.cn/library.json";
   var DEFAULT_LIBS = [
     { url: DEFAULT_LIB_URL, name: "默认资料库" },
-    { url: OFFICIAL_LIB_URL, name: "U32官方资料库" }
+    { url: OFFICIAL_LIB_URL, name: "U32官方资料库" },
+    { url: DAILY_LIB_URL, name: "U32每日新闻库" }
   ];
   var LIB_BROWSE_KEY = "en-reader.libbrowse.v1";
   var libs = [];
@@ -809,7 +1081,9 @@
           path: typeof v.sel.path === "string" ? v.sel.path : "",
           chain: Array.isArray(v.sel.chain) ? v.sel.chain.filter(function (u) {
             return typeof u === "string" && u;
-          }) : []
+          }) : [],
+          libUrl: typeof v.sel.libUrl === "string" ? v.sel.libUrl : "",
+          libName: typeof v.sel.libName === "string" ? v.sel.libName : ""
         };
       } else {
         browseState.sel = null;
@@ -830,7 +1104,8 @@
       });
       var sel = libSel ? {
         title: libSel.title, level: libSel.level || "",
-        url: libSel.url, path: libSel.path || "", chain: libSel.chain || []
+        url: libSel.url, path: libSel.path || "", chain: libSel.chain || [],
+        libUrl: libSel.libUrl || "", libName: libSel.libName || ""
       } : browseState.sel;
       /* 以「意图位置」为准：折叠瞬间 DOM 会被钳位，别把钳位值存下来 */
       var top = desiredScroll !== null ? desiredScroll
@@ -1490,7 +1765,9 @@
               libSel = {
                 title: a.title, level: a.level, url: a.url,
                 path: lib.name + " › " + sv.s.name + " › " + bv.b.name,
-                chain: chain
+                chain: chain,
+                libUrl: resolveUrl(lib.url),
+                libName: libLabel(lib)
               };
             };
             box.appendChild(libRowElem("article", {
@@ -1652,7 +1929,9 @@
       var parsed = normalize(raw, target.url);
       log("article loaded from library:", target.url, parsed.title);
       closeAllModals();
-      applyData(parsed, target.title, makeUrlSource(target.url, target.title));
+      applyData(parsed, target.title, makeUrlSource(target.url, target.title, {
+        libUrl: target.libUrl || "", libName: target.libName || "", chain: target.chain || []
+      }));
     }).catch(function (err) {
       logError("loadSelectedArticle failed:", target.url, err);
       toast("文章载入失败：" + err.message);
