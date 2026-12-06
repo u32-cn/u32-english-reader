@@ -1796,14 +1796,12 @@
   function openTools() {
     closePopover();
     $("tools").classList.add("is-open");
-    $("tools-scrim").hidden = false;
     $("btn-more").setAttribute("aria-expanded", "true");
   }
 
   function closeTools() {
     if (!isToolsOpen()) return;
     $("tools").classList.remove("is-open");
-    $("tools-scrim").hidden = true;
     $("btn-more").setAttribute("aria-expanded", "false");
     closePopover();
   }
@@ -2265,8 +2263,7 @@
       e.stopPropagation();
       toggleTools();
     });
-    $("tools-scrim").addEventListener("click", closeTools);
-    /* 抽屉里点任意按钮（音色除外）后收起抽屉；音色要留在抽屉里做二级展开 */
+    /* 面板里点任意按钮（音色除外）后收起；音色要留下面板做二级展开 */
     $("tools").addEventListener("click", function (e) {
       if (!isToolsOpen()) return;
       var hit = e.target.closest("button, a");
