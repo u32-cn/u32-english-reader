@@ -8,8 +8,8 @@
         {
           "name": "2026年11月",
           "articles": [
-            { "title": "Small Robots, Big Farms", "level": "B1", "file": "articles/small-robots-big-farms.json" },
-            { "title": "The City That Banned Cars", "level": "B2", "file": "articles/the-city-that-banned-cars.json" }
+            { "title": "1.1.1 Small Robots, Big Farms", "level": "B1", "file": "articles/small-robots-big-farms.json" },
+            { "title": "1.1.2 The City That Banned Cars", "level": "B2", "file": "articles/the-city-that-banned-cars.json" }
           ]
         }
       ]
@@ -20,8 +20,8 @@
         {
           "name": "Everyday Stories",
           "articles": [
-            { "title": "The Lost Umbrella", "level": "A2", "file": "articles/the-lost-umbrella.json" },
-            { "title": "A Letter from the Coast", "level": "B1", "file": "articles/a-letter-from-the-coast.json" }
+            { "title": "2.1.1 The Lost Umbrella", "level": "A2", "file": "articles/the-lost-umbrella.json" },
+            { "title": "2.1.2 A Letter from the Coast", "level": "B1", "file": "articles/a-letter-from-the-coast.json" }
           ]
         }
       ]
