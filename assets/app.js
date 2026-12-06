@@ -1787,7 +1787,7 @@
   }
 
   /* ---------- 顶栏工具面板（移动端收纳） ---------- */
-  var toolsMq = window.matchMedia("(max-width: 820px)");
+  var toolsMq = window.matchMedia("(max-width: 760px)");
 
   function isToolsOpen() {
     return $("tools").classList.contains("is-open");

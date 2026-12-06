@@ -759,7 +759,7 @@ table.fields.pron-table td.pron-hit-zero { color: #c2410c; }
 .tools-pin { display: none; }
 .more-btn { display: none; }
 
-@media (max-width: 820px) {
+@media (max-width: 760px) {
   html.js .topbar {
     flex-wrap: nowrap;
     align-items: center;
@@ -800,12 +800,7 @@ table.fields.pron-table td.pron-hit-zero { color: #c2410c; }
   }
 
   html.js .tools-pin > .ghost {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 56px;
-    height: 44px;
-    padding: 0 12px;
+    flex: 0 0 auto;
   }
 
   html.js .more-btn {
@@ -813,10 +808,8 @@ table.fields.pron-table td.pron-hit-zero { color: #c2410c; }
     align-items: center;
     justify-content: center;
     position: relative;
-    min-width: 44px;
-    height: 44px;
-    padding: 0;
-    font-size: 20px;
+    padding: 0 12px;
+    font-size: 15px;
     line-height: 1;
   }
 
@@ -846,15 +839,15 @@ table.fields.pron-table td.pron-hit-zero { color: #c2410c; }
     width: min(252px, calc(100% - 32px));
     z-index: 92;
     display: grid;
-    grid-template-columns: 1fr;
-    gap: 6px;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
     max-height: 560px;
     /* dvh 让面板高度跟随可见视口，展开音色时不会被地址栏吃掉一截；不支持的浏览器沿用上一行 */
     max-height: calc(100dvh - 96px);
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 12px;
-    background: #fff;
+    padding: 10px;
+    background: #f8fbfd;
     border: 1px solid var(--line);
     border-radius: 16px;
     box-shadow: 0 18px 44px rgba(23, 62, 86, .18);
@@ -871,15 +864,12 @@ table.fields.pron-table td.pron-hit-zero { color: #c2410c; }
     visibility: visible;
   }
 
-  /* 单列按钮，高度贴着触控下限 */
+  /* 面板里的按钮沿用顶栏胶囊尺寸，不做放大 */
   html.js .tools > .ghost,
   html.js .tools .setting-wrap > .ghost {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 42px;
-    border-radius: 10px;
-    background: #f7fafc;
   }
 
   /* 音色：占满整行，弹层改为面板内内联展开 */
@@ -906,4 +896,11 @@ table.fields.pron-table td.pron-hit-zero { color: #c2410c; }
 /* 更窄的机器上品牌文字优先省略，而不是挤掉工具按钮 */
 @media (max-width: 360px) {
   html.js .brand-name { display: none; }
+}
+
+/* 761–900 的窄桌面（iPad 竖屏等）：略微收紧，让 9 个按钮保持单行 */
+@media (min-width: 761px) and (max-width: 900px) {
+  .topbar { gap: 10px; }
+  .brand { font-size: 12px; letter-spacing: .08em; gap: 7px; }
+  .ghost { padding: 7px 12px; }
 }
