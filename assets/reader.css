@@ -21,6 +21,8 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
+/* 顶部/底部继续滑不再触发下拉刷新；横向也不触发浏览器的「滑动返回」 */
+html, body { overscroll-behavior: contain; }
 
 body {
   margin: 0;
@@ -180,6 +182,15 @@ h1 {
   margin: 0;
   text-align: center;
   letter-spacing: .002em;
+}
+/* 翻句时轻微淡入，缓解瞬时切换的硬感（render() 里切 .swap 类重放） */
+@keyframes sentenceIn {
+  from { opacity: .35; }
+  to { opacity: 1; }
+}
+.sentence.swap { animation: sentenceIn .14s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .sentence.swap { animation: none; }
 }
 .sentence.masked::after {
   content: "";

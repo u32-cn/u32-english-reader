@@ -76,14 +76,20 @@
   var voiceRetryCount = 0;
   var voiceRetryTimer = 0;
 
-  /* ---------- 滚轮翻句 ---------- */
-  var WHEEL_THRESHOLD = 100;   // 鼠标一格 ≈ 100px；触控板累积到阈值才翻
-  var WHEEL_COOLDOWN_MS = 250; // 翻句后冷却，吃掉触控板惯性
-  var WHEEL_IDLE_MS = 150;     // 事件间隔超过此值视为新手势
-  var wheelAccum = 0;          // 带符号的累计 delta（像素）
+  /* ---------- 滚轮翻句：先滚正文，滚到边界再翻 ---------- */
+  var WHEEL_THRESHOLD = 100;   // 到达边界后，再滚这么多才翻一句
+  var WHEEL_COOLDOWN_MS = 250; // 翻句后冷却
+  var WHEEL_IDLE_MS = 150;     // 事件间隔超过此值视为「新的一轮滚动」
+  var wheelAccum = 0;          // 边界处累计的 delta（像素）
   var wheelLastEventAt = 0;
   var wheelLastFlipAt = 0;
-  var wheelLocked = false;     // 一次手势内只允许翻一句
+  var wheelArmed = false;      // 只有在边界处「新一轮滚动」里才允许累计翻句
+
+  /* ---------- 触摸滑动翻句：同一次拖动可先滚、到底后接着翻 ---------- */
+  var TOUCH_MIN_DY = 56;       // 抵住边界后额外拖动的翻句阈值
+  var TOUCH_COOLDOWN_MS = 250; // 与滚轮冷却保持一致
+  var touchLastFlipAt = 0;
+  var touchState = null;       // 当前手势：{ y, over, lastDir, lastTop, flipped, blocked }
 
   function log() {
     if (!LOG_ENABLED) return;
@@ -112,6 +118,7 @@
   var currentPron = {};   // 当前文章的读音替换表（库级 + 文章级合并）
   var pronRules = [];     // 已编译的替换规则，按 key 长度倒序
   var pronRows = [];      // 弹窗展示用：[{ key, say, from }]
+  var lastAnimIdx = -1;   // 上一次播放翻句动画时的句序号
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -284,6 +291,13 @@
     document.title = state.data.title + " · U32";
     $("sentence").innerHTML = tokenize(s.en, s.words);
     $("sentence").classList.toggle("masked", state.mask);
+    /* 翻句淡入：只在句子真的换了时重放，切译文/解析不闪 */
+    if (state.idx !== lastAnimIdx) {
+      $("sentence").classList.remove("swap");
+      void $("sentence").offsetWidth;
+      $("sentence").classList.add("swap");
+      lastAnimIdx = state.idx;
+    }
     $("translation").textContent = s.zh || "";
     $("translation").hidden = !state.showZh || !s.zh;
     $("btn-zh").classList.toggle("active", state.showZh);
@@ -662,6 +676,7 @@
       log("go:", delta, "from", state.idx, "to", next);
       state.idx = next;
       render();
+      window.scrollTo(0, 0);   // 长句读过一半再翻句时，新句从顶部开始
       return;
     }
     if (delta > 0) nextArticle();
@@ -910,7 +925,35 @@
     });
   }
 
-  /* ---------- 滚轮翻句 ---------- */
+  /* ---------- 滚动边界 ---------- */
+  function docScroller() {
+    return document.scrollingElement || document.documentElement;
+  }
+
+  function atScrollTop() {
+    return docScroller().scrollTop <= 0;
+  }
+
+  function atScrollBottom() {
+    var el = docScroller();
+    return el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+  }
+
+  /* 句内可滚动容器（如解析区 overflow:auto）：起手在内层且还能朝该方向滚，就交给它 */
+  function innerScrollerAt(el, dy) {
+    for (var n = el; n && n !== document.body; n = n.parentElement) {
+      var oy = getComputedStyle(n).overflowY;
+      if ((oy === "auto" || oy === "scroll") && n.scrollHeight > n.clientHeight + 1) {
+        var room = dy > 0
+          ? n.scrollHeight - n.clientHeight - n.scrollTop
+          : n.scrollTop;
+        if (room > 1) return true;
+      }
+    }
+    return false;
+  }
+
+  /* ---------- 滚轮翻句：先滚正文，滚到边界再翻 ---------- */
   function wheelPixels(e) {
     var k = 1;
     if (e.deltaMode === 1) k = 16;             // 行 → 像素
@@ -926,32 +969,108 @@
     if (anyModalOpen() || !$("voice-pop").hidden) return;
 
     var d = wheelPixels(e);
-    // 横向手势不翻句；纵向在非边界处吞掉原生滚动，边界处放行
-    if (!d.y || Math.abs(d.x) > Math.abs(d.y)) { wheelAccum = 0; return; }
+    if (!d.y || Math.abs(d.x) > Math.abs(d.y)) { wheelAccum = 0; wheelArmed = false; return; }
+    if (t && t.closest && innerScrollerAt(t, d.y)) { wheelAccum = 0; wheelArmed = false; return; }
+
     var dir = d.y > 0 ? 1 : -1;
-    var next = state.idx + dir;
-    if (next < 0 || next >= state.data.sentences.length) {
+    var atEdge = dir > 0 ? atScrollBottom() : atScrollTop();
+
+    // ① 正文还没滚完：不拦、不翻，原生滚动
+    if (!atEdge) {
       wheelAccum = 0;
-      log("wheel: at edge, native scroll", dir > 0 ? "next" : "prev", "idx", state.idx);
+      wheelArmed = false;
+      wheelLastEventAt = Date.now();
       return;
     }
-    e.preventDefault();
 
+    // ② 已在边界：只有「新的一轮滚动」才允许累计，避免触控板惯性尾巴误翻
     var now = Date.now();
-    var gap = now - wheelLastEventAt;
+    if (now - wheelLastEventAt > WHEEL_IDLE_MS) { wheelArmed = true; wheelAccum = 0; }
     wheelLastEventAt = now;
-    if (gap > WHEEL_IDLE_MS) { wheelLocked = false; wheelAccum = 0; }
-    if (wheelLocked || now - wheelLastFlipAt < WHEEL_COOLDOWN_MS) return;
+
+    e.preventDefault(); // 已在边界，不让页面/浏览器再接管这次滚动
+    if (!wheelArmed) {
+      log("wheel: at edge but same burst, scroll only", state.idx);
+      return;
+    }
+    if (now - wheelLastFlipAt < WHEEL_COOLDOWN_MS) return;
 
     if ((wheelAccum > 0 && d.y < 0) || (wheelAccum < 0 && d.y > 0)) wheelAccum = 0;
     wheelAccum += d.y;
     if (Math.abs(wheelAccum) < WHEEL_THRESHOLD) return;
 
+    var next = state.idx + dir;
+    if (next < 0 || next >= state.data.sentences.length) {
+      wheelAccum = 0;
+      log("wheel: at document edge, ignored", dir > 0 ? "next" : "prev", "idx", state.idx);
+      return;
+    }
+
     wheelAccum = 0;
     wheelLastFlipAt = now;
-    wheelLocked = true;
-    log("wheel:", dir > 0 ? "next" : "prev", state.idx, "->", next,
+    wheelArmed = false;
+    log("wheel: at edge, flip", dir > 0 ? "next" : "prev", state.idx, "->", next,
       "deltaY", Math.round(d.y), "mode", e.deltaMode);
+    go(dir);
+  }
+
+  /* ---------- 触摸滑动翻句 ---------- */
+  function touchBlocked(el) {
+    if (!el || !el.closest) return true;
+    return !!el.closest("button,a,input,select,textarea,.modal,.popover,.wordcard,#tools,.topbar,.controls");
+  }
+
+  function onTouchStart(e) {
+    if (e.touches.length !== 1) { touchState = null; return; }
+    var t = e.touches[0];
+    touchState = {
+      y: t.clientY,
+      over: 0,
+      lastDir: 0,
+      lastTop: docScroller().scrollTop,
+      flipped: false,
+      blocked: touchBlocked(e.target) || anyModalOpen() || !$("voice-pop").hidden
+    };
+  }
+
+  function onTouchMove(e) {
+    var s = touchState;
+    if (!s || s.blocked || s.flipped) return;
+    if (e.touches.length !== 1) { touchState = null; return; }
+    var y = e.touches[0].clientY;
+    var dy = y - s.y;
+    s.y = y;
+    if (Math.abs(dy) < 0.5) return;
+
+    var dir = dy < 0 ? 1 : -1;               // 手指上移 = 下一句
+    if (dir !== s.lastDir) { s.over = 0; s.lastDir = dir; }
+
+    var top = docScroller().scrollTop;
+    var atEdge = dir > 0 ? atScrollBottom() : atScrollTop();
+    // 还有正文没看完，或这一帧正文仍在滚：清零，避免滚动途中提前攒够位移
+    if (!atEdge || top !== s.lastTop) {
+      s.over = 0;
+      s.lastTop = top;
+      return;
+    }
+
+    s.over += Math.abs(dy);
+    if (s.over < TOUCH_MIN_DY) return;
+
+    var now = Date.now();
+    if (now - touchLastFlipAt < TOUCH_COOLDOWN_MS) return;
+
+    var next = state.idx + dir;
+    if (next < 0 || next >= state.data.sentences.length) {
+      log("touch: at document edge, ignored", dir > 0 ? "next" : "prev", "idx", state.idx);
+      return;
+    }
+
+    s.over = 0;
+    s.flipped = true;
+    touchLastFlipAt = now;
+    log("touch: at edge, flip", dir > 0 ? "next" : "prev", state.idx, "->", next,
+      "dy", Math.round(dy), "atBottom", atScrollBottom(), "atTop", atScrollTop());
     go(dir);
   }
 
@@ -2619,6 +2738,12 @@
     window.addEventListener("resize", closeCard);
     window.addEventListener("scroll", closeCard, true);
     window.addEventListener("wheel", handleWheel, { passive: false });
+
+    /* 触摸滑动翻句：passive，不拦原生滚动，边界后由 onTouchMove 判定 */
+    document.addEventListener("touchstart", onTouchStart, { passive: true });
+    document.addEventListener("touchmove", onTouchMove, { passive: true });
+    document.addEventListener("touchend", function () { touchState = null; }, { passive: true });
+    document.addEventListener("touchcancel", function () { touchState = null; }, { passive: true });
 
     /* 顶栏收纳：按断点把「译文 / 遮挡」在 顶栏 与 抽屉 之间对调 */
     layoutTools();
