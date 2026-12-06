@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon/favicon-192.png">
 <link rel="apple-touch-icon" href="assets/favicon/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/reader.css?v=1.3.0">
+<link rel="stylesheet" href="assets/reader.css?v=1.3.1">
 <style>
   .help { width: min(920px, 100%); margin: 0 auto; padding: 8px 20px 56px; }
   .hero { text-align: center; padding: 26px 0 24px; }
@@ -231,11 +231,11 @@
       <tr><td><kbd>空格</kbd></td><td>朗读当前句（长按不会重复触发）</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>依次关闭：资料库弹窗 → 载入面板 → 音色弹层 → 词卡</td></tr>
       <tr><td><kbd>Enter</kbd> / <kbd>空格</kbd>（词卡上的词获得焦点时）</td><td>打开该词的词卡</td></tr>
-      <tr><td>鼠标滚轮 / 触控板</td><td>先滚动正文；滚到句尾（或句首）后再滚一轮才翻句，一次只翻一句</td></tr>
-      <tr><td>手机上滑 / 下滑</td><td>先滚动正文；触底（或到顶）后继续拖 56px 翻下一句（或上一句），同一次拖动就能完成</td></tr>
+      <tr><td>鼠标滚轮 / 触控板</td><td>先滚动正文；滚到句尾（或句首）后再滚一轮才翻句，一次只翻一句；末句继续滚会载入下一篇</td></tr>
+      <tr><td>手机上滑 / 下滑</td><td>先滚动正文；触底（或到顶）后继续拖 56px 翻下一句（或上一句），同一次拖动就能完成；末句继续滑会载入下一篇</td></tr>
     </table>
-    <div class="tip"><b>跨篇翻页</b>文章从资料库打开时，末句继续按 <kbd>→</kbd>（或点右箭头）会载入同一资料库的下一篇，首句按 <kbd>←</kbd> 回到上一篇的末句；到库首/库尾只提示、不动作。示例文章、粘贴或本地文件载入的文章没有资料库位置，到首末句只提示。滚轮和滑动始终不跨篇，避免惯性连翻跳文章。</div>
-    <div class="tip"><b>失效场景</b>焦点在输入框 / 下拉框 / 按钮 / 链接上时，翻句、语速、朗读快捷键会被跳过（防止误触）。点一下页面空白处让焦点回到正文即可。另外载入面板打开时快捷键也不响应，先 <kbd>Esc</kbd> 关掉。滚轮和滑动同理：弹窗、音色面板、输入框、词卡、解析区里滚动不翻句；到首句再上滚或末句再下滚时，不翻篇、停在原地。</div>
+    <div class="tip"><b>跨篇翻页</b>文章从资料库打开时，末句继续按 <kbd>→</kbd>、点右箭头、继续下滚或上滑，都会载入同一资料库的下一篇；首句反向操作回到上一篇的末句。到库首/库尾只提示、不动作。示例文章、粘贴或本地文件载入的文章没有资料库位置，到首末句只提示。</div>
+    <div class="tip"><b>失效场景</b>焦点在输入框 / 下拉框 / 按钮 / 链接上时，翻句、语速、朗读快捷键会被跳过（防止误触）。点一下页面空白处让焦点回到正文即可。另外载入面板打开时快捷键也不响应，先 <kbd>Esc</kbd> 关掉。滚轮和滑动同理：弹窗、音色面板、输入框、词卡、解析区里滚动不翻句。</div>
   </section>
 
   <!-- ===================== 离线语音 ===================== -->

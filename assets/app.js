@@ -259,6 +259,7 @@
     else state.idx = progressFor(state.articleKey, total);
     log("setArticleData:", state.articleSource.type, state.articleKey, "idx", state.idx, "pos", pos || "resume");
     render();
+    window.scrollTo(0, 0);   // 换篇后从顶部开始
   }
 
   /* ---------- 渲染 ---------- */
@@ -999,17 +1000,12 @@
     wheelAccum += d.y;
     if (Math.abs(wheelAccum) < WHEEL_THRESHOLD) return;
 
-    var next = state.idx + dir;
-    if (next < 0 || next >= state.data.sentences.length) {
-      wheelAccum = 0;
-      log("wheel: at document edge, ignored", dir > 0 ? "next" : "prev", "idx", state.idx);
-      return;
-    }
-
+    var next = state.idx + dir;   // 越界时 go() 会去载入上/下一篇（crossBusy 防重入）
     wheelAccum = 0;
     wheelLastFlipAt = now;
     wheelArmed = false;
     log("wheel: at edge, flip", dir > 0 ? "next" : "prev", state.idx, "->", next,
+      next < 0 || next >= state.data.sentences.length ? "(cross article)" : "",
       "deltaY", Math.round(d.y), "mode", e.deltaMode);
     go(dir);
   }
@@ -1060,16 +1056,12 @@
     var now = Date.now();
     if (now - touchLastFlipAt < TOUCH_COOLDOWN_MS) return;
 
-    var next = state.idx + dir;
-    if (next < 0 || next >= state.data.sentences.length) {
-      log("touch: at document edge, ignored", dir > 0 ? "next" : "prev", "idx", state.idx);
-      return;
-    }
-
+    var next = state.idx + dir;   // 越界时 go() 会去载入上/下一篇
     s.over = 0;
     s.flipped = true;
     touchLastFlipAt = now;
     log("touch: at edge, flip", dir > 0 ? "next" : "prev", state.idx, "->", next,
+      next < 0 || next >= state.data.sentences.length ? "(cross article)" : "",
       "dy", Math.round(dy), "atBottom", atScrollBottom(), "atTop", atScrollTop());
     go(dir);
   }
