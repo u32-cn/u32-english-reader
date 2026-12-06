@@ -749,3 +749,178 @@ table.fields.pron-table th { width: auto; white-space: nowrap; }
 table.fields.pron-table td { font-size: 12.5px; }
 table.fields.pron-table td.pron-key { font-family: var(--font-mono); }
 table.fields.pron-table td.pron-hit-zero { color: #c2410c; }
+
+/* ---------- 顶栏移动端收纳（v1.2.2） ---------- */
+/*
+ * 策略：不隐藏、不克隆按钮。移动端把整个 .tools 变成底部抽屉（同一批节点），
+ * 顶栏只留品牌、进度和「译文 / 遮挡 / ⋯」三件。
+ * 全部规则限定在 html.js 下：脚本未加载时保留原来的 flex-wrap 布局，按钮不会失联。
+ */
+.tools-pin { display: none; }
+.more-btn { display: none; }
+.tools-scrim { display: none; }
+
+@media (max-width: 820px) {
+  html.js .topbar {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    min-height: 68px;
+    position: relative;
+  }
+
+  /* 仅抽屉打开时让顶栏浮在遮罩之上；modal 打开时抽屉已关，层级自动回落 */
+  html.js .topbar:has(.tools.is-open) { z-index: 93; }
+
+  /* 覆盖 640 断点里的 .hud { order: 3 } */
+  html.js .hud { order: 0; }
+
+  /* 品牌在窄屏收紧；再窄就让位省略，不撑破布局 */
+  html.js .brand {
+    font-size: 12px;
+    letter-spacing: .08em;
+    gap: 7px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  html.js .brand-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  html.js .brand-dot { flex-shrink: 0; }
+
+  html.js .hud,
+  html.js .tools-pin { flex-shrink: 0; }
+
+  html.js .tools-pin {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  html.js .tools-pin > .ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 56px;
+    height: 44px;
+    padding: 0 12px;
+  }
+
+  html.js .more-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    font-size: 20px;
+    line-height: 1;
+  }
+
+  html.js .more-badge {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 10px;
+    line-height: 17px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  html.js .more-badge[hidden] { display: none; }
+
+  html.js .tools-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 91;
+    background: rgba(23, 62, 86, .22);
+  }
+
+  html.js .tools-scrim[hidden] { display: none; }
+
+  /* 抽屉本体：仍是 .tools 这一批节点，只是换了布局和定位 */
+  html.js .tools {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 92;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    max-height: 72%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+    background: #fff;
+    border-top: 1px solid var(--line);
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -18px 44px rgba(23, 62, 86, .18);
+    transform: translateY(105%);
+    visibility: hidden;
+    transition: transform .24s cubic-bezier(.32, .72, 0, 1), visibility .24s;
+  }
+
+  html.js .tools.is-open { transform: none; visibility: visible; }
+
+  /* 抽屉顶部的抓手，暗示可以点外面收起 */
+  html.js .tools::before {
+    content: "";
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line);
+  }
+
+  /* 触控目标抬到 44px 以上 */
+  html.js .tools > .ghost,
+  html.js .tools .setting-wrap > .ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 46px;
+    border-radius: 12px;
+    background: #f7fafc;
+  }
+
+  /* 音色：整行，弹层改为抽屉内内联展开 */
+  html.js .tools .setting-wrap { grid-column: 1 / -1; }
+  html.js .tools .setting-wrap > .ghost { width: 100%; }
+  html.js .tools .popover {
+    position: static;
+    width: auto;
+    box-shadow: none;
+    border: none;
+    border-radius: 0;
+    padding: 14px 2px 4px;
+    margin-top: 8px;
+  }
+
+  html.js .tools-pin .ghost,
+  html.js .more-btn,
+  html.js .tools .ghost {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* 更窄的机器上品牌文字优先省略，而不是挤掉工具按钮 */
+@media (max-width: 360px) {
+  html.js .brand-name { display: none; }
+}

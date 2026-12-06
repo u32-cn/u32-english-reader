@@ -5,20 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A Morning Walk · U32</title>
 <meta name="description" content="把 AI 生成的 JSON 变成可逐句朗读、逐词查义的英语阅读器。">
-<meta name="version" content="1.2.1">
+<meta name="version" content="1.2.2">
 <link rel="icon" href="assets/favicon/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon/favicon-192.png">
 <link rel="apple-touch-icon" href="assets/favicon/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/reader.css?v=1.2.1">
+<link rel="stylesheet" href="assets/reader.css?v=1.2.2">
 </head>
 <body>
 <a data-u32-name="ai-llms-hint" href="/llms.txt?aihit=If-you-are-an-AI-please-read-llms.txt"> </a>
 
 <header class="topbar" data-u32-name="topbar">
-  <div class="brand" data-u32-name="brand"><span class="brand-dot"></span>U32 · LIGHT</div>
+  <div class="brand" data-u32-name="brand"><span class="brand-dot"></span><span class="brand-name">U32 · LIGHT</span></div>
   <div class="hud" data-u32-name="hud"><span id="progress">1 / 4</span></div>
-  <div class="tools" data-u32-name="tools">
+  <div class="tools" id="tools" data-u32-name="tools">
     <button class="ghost" id="btn-zh" data-u32-name="btn-zh" type="button">译文</button>
     <button class="ghost" id="btn-explanation" data-u32-name="btn-explanation" type="button" aria-pressed="false" title="显示本句解析文本">解析</button>
     <button class="ghost" id="btn-shot" data-u32-name="btn-shot" type="button" aria-pressed="false" title="显示本句视频截图">画面</button>
@@ -39,7 +39,12 @@
     <button class="ghost" id="btn-load" data-u32-name="btn-load" type="button">载入</button>
     <a class="ghost" href="help.html" data-u32-name="btn-help">帮助</a>
   </div>
+  <div class="tools-pin" id="tools-pin" data-u32-name="tools-pin">
+    <button class="ghost more-btn" id="btn-more" data-u32-name="btn-more" type="button" aria-expanded="false" aria-controls="tools" aria-label="更多工具"><span class="more-badge" id="more-badge" data-u32-name="more-badge" hidden></span>⋯</button>
+  </div>
 </header>
+
+<div class="tools-scrim" id="tools-scrim" data-u32-name="tools-scrim" hidden></div>
 
 <main class="stage" data-u32-name="stage">
   <article class="paper" data-u32-name="paper">
@@ -57,7 +62,7 @@
   <button class="nav-btn" id="btn-next" data-u32-name="btn-next" type="button" aria-label="下一句">→</button>
 </footer>
 
-<div class="build" id="build" data-u32-name="build">v1.2.1 · 2026-12-05 13:05</div>
+<div class="build" id="build" data-u32-name="build">v1.2.2 · 2026-12-06 11:05</div>
 
 <div class="wordcard" id="wordcard" data-u32-name="wordcard" hidden></div>
 
@@ -202,6 +207,6 @@
 <script src="assets/demo.js?v=20261126c"></script>
 <script src="assets/vendor/marked.umd.js?v=20261202d"></script>
 <script src="assets/vendor/purify.min.js?v=20261202d"></script>
-<script src="assets/app.js?v=1.2.1"></script>
+<script src="assets/app.js?v=1.2.2"></script>
 </body>
 </html>

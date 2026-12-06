@@ -1,6 +1,9 @@
 (function () {
   "use strict";
 
+  /* 折叠类样式只在 html.js 下生效：脚本没跑起来时顶栏退回换行布局，按钮不会全部失联 */
+  document.documentElement.classList.add("js");
+
   /* ---------- 给 AI 的提示词（与 schema.md 保持一致） ---------- */
   var PROMPT = [
     "你是一个英语学习数据生成器。把下面的英文文章转换成严格 JSON，只输出 JSON，不要任何解释，不要 Markdown 代码块围栏。",
@@ -285,7 +288,9 @@
     $("btn-explanation").setAttribute("aria-pressed", String(state.showExplanation && !!s.explanation));
     $("btn-mask").classList.toggle("active", state.mask);
     $("btn-mask").setAttribute("aria-pressed", String(state.mask));
+    $("btn-auto").classList.toggle("active", state.auto);
     $("progress").textContent = (state.idx + 1) + " / " + state.data.sentences.length;
+    syncMoreBadge();
     bindWords();
     closeCard();
     if (state.auto) speak(s.en);
@@ -1781,6 +1786,64 @@
     $("btn-voice").setAttribute("aria-expanded", "false");
   }
 
+  /* ---------- 顶栏工具面板（移动端收纳） ---------- */
+  var toolsMq = window.matchMedia("(max-width: 820px)");
+
+  function isToolsOpen() {
+    return $("tools").classList.contains("is-open");
+  }
+
+  function openTools() {
+    closePopover();
+    $("tools").classList.add("is-open");
+    $("tools-scrim").hidden = false;
+    $("btn-more").setAttribute("aria-expanded", "true");
+  }
+
+  function closeTools() {
+    if (!isToolsOpen()) return;
+    $("tools").classList.remove("is-open");
+    $("tools-scrim").hidden = true;
+    $("btn-more").setAttribute("aria-expanded", "false");
+    closePopover();
+  }
+
+  function toggleTools() {
+    if (isToolsOpen()) closeTools();
+    else openTools();
+  }
+
+  /* 角标 = 抽屉里处于开启状态的开关数。译文 / 遮挡常驻顶栏、自身带 active，不重复计数 */
+  function syncMoreBadge() {
+    var s = state.data && state.data.sentences[state.idx];
+    var n = 0;
+    if (state.showExplanation && s && s.explanation) n++;
+    if (state.showShot && s && s.shot) n++;
+    if (state.auto) n++;
+    var badge = $("more-badge");
+    if (!badge) return;
+    badge.textContent = n ? String(n) : "";
+    badge.hidden = !n;
+  }
+
+  /*
+   * 桌面端把「译文 / 遮挡」插回 .tools 原位（保持 1.2.1 的按钮顺序），
+   * 移动端挪进顶栏常驻区。只在断点变化时搬一次；监听绑在节点上，搬动不丢。
+   */
+  function layoutTools() {
+    var box = $("tools");
+    var pin = $("tools-pin");
+    if (!box || !pin) return;
+    closeTools();
+    if (toolsMq.matches) {
+      pin.insertBefore($("btn-zh"), $("btn-more"));
+      pin.insertBefore($("btn-mask"), $("btn-more"));
+    } else {
+      box.insertBefore($("btn-zh"), $("btn-explanation"));
+      box.insertBefore($("btn-mask"), $("btn-pron"));
+    }
+  }
+
   /* ---------- 载入面板 ---------- */
   function openPanel() {
     if (!$("lib-modal").hidden) panelFromBrowse = true;
@@ -2018,8 +2081,6 @@
 
     $("prompt-text").textContent = PROMPT;
     $("sample-text").textContent = SAMPLE;
-    $("btn-zh").classList.toggle("active", state.showZh);
-    $("btn-auto").classList.toggle("active", state.auto);
     persistPaused = true;
     render();
     persistPaused = false;
@@ -2090,6 +2151,7 @@
       state.auto = !state.auto;
       this.classList.toggle("active", state.auto);
       if (state.auto) speak(state.data.sentences[state.idx].en);
+      syncMoreBadge();
       persist();
     });
 
@@ -2099,8 +2161,8 @@
     $("btn-prev").addEventListener("click", function () { go(-1); });
     $("btn-next").addEventListener("click", function () { go(1); });
 
-    $("btn-load").addEventListener("click", openBrowse);
-    $("btn-pron").addEventListener("click", function () { openPron(); });
+    $("btn-load").addEventListener("click", function () { closeTools(); openBrowse(); });
+    $("btn-pron").addEventListener("click", function () { closeTools(); openPron(); });
     $("btn-pron-close").addEventListener("click", closePron);
     $("pron-modal").addEventListener("click", function (e) {
       if (e.target === this) closePron();
@@ -2199,15 +2261,31 @@
     });
     $("btn-paste-load").addEventListener("click", loadPasted);
 
+    $("btn-more").addEventListener("click", function (e) {
+      e.stopPropagation();
+      toggleTools();
+    });
+    $("tools-scrim").addEventListener("click", closeTools);
+    /* 抽屉里点任意按钮（音色除外）后收起抽屉；音色要留在抽屉里做二级展开 */
+    $("tools").addEventListener("click", function (e) {
+      if (!isToolsOpen()) return;
+      var hit = e.target.closest("button, a");
+      if (!hit) return;
+      if (hit.closest(".setting-wrap")) return;
+      closeTools();
+    });
+
     document.addEventListener("click", function (e) {
       if (!e.target.closest(".wordcard") && !e.target.closest(".w")) closeCard();
       if (!e.target.closest(".setting-wrap")) closePopover();
+      if (!e.target.closest("#tools") && !e.target.closest("#btn-more")) closeTools();
     });
 
     document.addEventListener("keydown", function (e) {
       log("keydown:", e.key, "repeat", e.repeat,
         "target", e.target ? e.target.tagName + "." + (e.target.className || "") : "(none)");
       if (e.key === "Escape") {
+        if (isToolsOpen()) { log("keydown: Escape closes tools drawer"); closeTools(); return; }
         if (!$("pron-modal").hidden) { log("keydown: Escape closes pron modal"); closePron(); return; }
         if (!$("lib-manage-modal").hidden) { log("keydown: Escape closes manage modal"); closeManage(); return; }
         if (!$("panel").hidden) { log("keydown: Escape closes panel"); closePanel(); return; }
@@ -2265,6 +2343,11 @@
     window.addEventListener("resize", closeCard);
     window.addEventListener("scroll", closeCard, true);
     window.addEventListener("wheel", handleWheel, { passive: false });
+
+    /* 顶栏收纳：按断点把「译文 / 遮挡」在 顶栏 与 抽屉 之间对调 */
+    layoutTools();
+    if (toolsMq.addEventListener) toolsMq.addEventListener("change", layoutTools);
+    else if (toolsMq.addListener) toolsMq.addListener(layoutTools);
   }
 
   if (document.readyState === "loading") {
