@@ -653,12 +653,57 @@
   var audioEl = null;
   var audioToken = 0;        // 每次播放 +1，旧回调据此作废
   var brokenAudio = {};      // 「文章键:句序号」→ true，本会话内不再重试
+  var audioUnlocked = false; // 移动端：首屏触摸时播过一段静音，元素才算被授权
+  var audioUnlockTried = false;
+  var silentUrl = "";
+  var toastOnce = {};        // 回退提示只弹一次，手机上别反复打扰
 
   function getAudioEl() {
     if (audioEl) return audioEl;
     audioEl = new Audio();
     audioEl.preload = "auto";
     return audioEl;
+  }
+
+  /* 0.05 秒静音的 WAV，运行时拼出来，省得内嵌 base64 */
+  function silentWav() {
+    if (silentUrl) return silentUrl;
+    var rate = 8000, n = rate * 0.05;
+    var buf = new ArrayBuffer(44 + n);
+    var v = new DataView(buf);
+    function tag(off, s) { for (var i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); }
+    tag(0, "RIFF"); v.setUint32(4, 36 + n, true); tag(8, "WAVE"); tag(12, "fmt ");
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate, true);
+    v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+    tag(36, "data"); v.setUint32(40, n, true);
+    var bytes = new Uint8Array(buf);
+    for (var i = 44; i < 44 + n; i++) bytes[i] = 128;   // 8 bit 无符号，128 = 静音
+    silentUrl = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+    return silentUrl;
+  }
+
+  /* iOS / Android：媒体必须在用户手势里起播一次才能后续自动播放。
+     首次触摸时静音播一段静音，把同一个 <audio> 元素“解锁”。 */
+  function unlockAudioOnce() {
+    if (audioUnlocked || audioUnlockTried) return;
+    audioUnlockTried = true;
+    var el = getAudioEl();
+    var token = audioToken;
+    el.muted = true;
+    el.src = silentWav();
+    var p = el.play();
+    if (!p || typeof p.then !== "function") return;
+    p.then(function () {
+      if (audioToken !== token) return;   // 期间已经播了真句子，别去打断
+      audioUnlocked = true;
+      log("audio: unlocked");
+      try { el.pause(); el.currentTime = 0; } catch (e) {}
+    }).catch(function (err) {
+      logError("audio: unlock failed", err && err.name);
+    }).then(function () {
+      el.muted = false;
+    });
   }
 
   function audioKey() { return state.articleKey + ":" + state.idx; }
@@ -701,12 +746,13 @@
     var el = getAudioEl();
     var token = ++audioToken;
     var handled = false;
-    function fallback(msg) {
+    function fallback(kind, msg) {
       if (handled || token !== audioToken) return;   // 错误与 play() 拒绝可能同时到，只回退一次
       handled = true;
-      brokenAudio[audioKey()] = true;
+      /* 被自动播放策略拦下不算该句损坏：用户点一下仍能播音频 */
+      if (kind === "load") brokenAudio[audioKey()] = true;
       $("sentence").classList.remove("reading-audio");
-      toast(msg);
+      if (!toastOnce[kind]) { toastOnce[kind] = true; toast(msg); }
       speakTTS(s.en);
     }
     el.onended = function () {
@@ -718,8 +764,9 @@
     el.onerror = function () {
       if (token !== audioToken) return;
       logError("audio: error", s.audio);
-      fallback("音频加载失败，改用系统语音");
+      fallback("load", "音频加载失败，改用系统语音");
     };
+    el.muted = false;
     el.src = s.audio;
     el.playbackRate = state.rate;
     $("sentence").classList.add("reading-audio");
@@ -729,9 +776,10 @@
       p.catch(function (err) {
         if (token !== audioToken || handled) return;
         logError("audio: play blocked", err && err.name, s.audio);
-        fallback(err && err.name === "NotAllowedError"
-          ? "浏览器拦截了自动播放，改用系统语音"
-          : "音频无法播放，改用系统语音");
+        fallback(err && err.name === "NotAllowedError" ? "blocked" : "load",
+          err && err.name === "NotAllowedError"
+            ? "系统语音已接管；点「朗读本句」可继续用音频"
+            : "音频无法播放，改用系统语音");
       });
     }
   }
@@ -2579,6 +2627,11 @@
     renderRate();
     var chkAudio = $("chk-audio");
     if (chkAudio) chkAudio.checked = state.preferAudio;
+
+    /* 移动端首次手势时静音解锁音频元素，之后「自动」也能直接播音频 */
+    ["pointerdown", "touchstart", "keydown"].forEach(function (ev) {
+      document.addEventListener(ev, unlockAudioOnce, { passive: true });
+    });
 
     $("prompt-text").textContent = PROMPT;
     $("sample-text").textContent = SAMPLE;
