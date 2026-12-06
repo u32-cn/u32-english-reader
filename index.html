@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A Morning Walk · U32</title>
 <meta name="description" content="把 AI 生成的 JSON 变成可逐句朗读、逐词查义的英语阅读器。">
-<meta name="version" content="1.3.1">
+<meta name="version" content="1.4.0">
 <link rel="icon" href="assets/favicon/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon/favicon-192.png">
 <link rel="apple-touch-icon" href="assets/favicon/apple-touch-icon.png">
-<link rel="stylesheet" href="assets/reader.css?v=1.3.1">
+<link rel="stylesheet" href="assets/reader.css?v=1.4.0">
 </head>
 <body>
 <a data-u32-name="ai-llms-hint" href="/llms.txt?aihit=If-you-are-an-AI-please-read-llms.txt"> </a>
@@ -33,6 +33,11 @@
         <p class="voice-hint" id="voice-hint">朗读慢或无声？多半是选了在线音色。见 <a href="help.html#voice" target="_blank" rel="noopener">帮助：换离线语音</a></p>
         <div class="field" data-u32-name="field-rate"><span>语速</span><b id="rate-val">1.0×</b></div>
         <input type="range" id="range-rate" min="0.5" max="2" step="0.1" value="1" aria-label="朗读语速">
+        <label class="switch-row" data-u32-name="field-audio">
+          <span>有音频时用音频朗读</span>
+          <input type="checkbox" id="chk-audio" checked>
+        </label>
+        <p class="switch-hint">关闭后一律使用系统语音。语速对音频同样生效。</p>
         <button class="ghost wide" id="btn-preview" type="button">试听本句</button>
       </div>
     </div>
@@ -60,7 +65,7 @@
   <button class="nav-btn" id="btn-next" data-u32-name="btn-next" type="button" aria-label="下一句" title="下一句">→</button>
 </footer>
 
-<div class="build" id="build" data-u32-name="build">v1.3.1 · 2026-12-06 19:14</div>
+<div class="build" id="build" data-u32-name="build">v1.4.0 · 2026-12-06 19:50</div>
 
 <div class="wordcard" id="wordcard" data-u32-name="wordcard" hidden></div>
 
@@ -114,6 +119,7 @@
               <tr><th>words.词.ipa</th><td>美式音标，选填</td></tr>
               <tr><th>sentences[].explanation</th><td>本句解析文本，按 Markdown 渲染，可省略</td></tr>
               <tr><th>sentences[].shot</th><td>本句视频截图 URL，可省略；相对路径按文章 JSON 地址解析；宽度推荐 320px、上限 512px，须裁掉烧录字幕条</td></tr>
+              <tr><th>sentences[].audio</th><td>本句朗读音频 URL（mp3 等），可省略；相对路径按文章 JSON 地址解析；有音频且「有音频时用音频朗读」开着时直接播音频，语速跟着调</td></tr>
             </tbody>
           </table>
           <p class="note">没写进 words 的词也能点，只是没有释义、只有发音。</p>
@@ -205,6 +211,6 @@
 <script src="assets/demo.js?v=20261126c"></script>
 <script src="assets/vendor/marked.umd.js?v=20261202d"></script>
 <script src="assets/vendor/purify.min.js?v=20261202d"></script>
-<script src="assets/app.js?v=1.3.1"></script>
+<script src="assets/app.js?v=1.4.0"></script>
 </body>
 </html>

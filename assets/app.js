@@ -108,6 +108,7 @@
   var state = {
     idx: 0, showZh: false, showExplanation: false, showShot: false,
     auto: false, mask: false, data: null, voiceURI: "", rate: 1,
+    preferAudio: true,
     articleKey: "demo", articleSource: null
   };
   var savedArticle = null;
@@ -119,6 +120,7 @@
   var pronRules = [];     // 已编译的替换规则，按 key 长度倒序
   var pronRows = [];      // 弹窗展示用：[{ key, say, from }]
   var lastAnimIdx = -1;   // 上一次播放翻句动画时的句序号
+  var lastRenderKey = ""; // 上一次渲染的「文章 + 句序号」，用来判断是否需要打断播放
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -165,6 +167,16 @@
         }
       } else {
         s.shot = "";
+      }
+      if (typeof s.audio === "string" && s.audio.trim()) {
+        try {
+          s.audio = base ? new URL(s.audio.trim(), base).href : new URL(s.audio.trim(), location.href).href;
+        } catch (e) {
+          logError("invalid audio URL at sentence " + (i + 1), s.audio, e);
+          s.audio = "";
+        }
+      } else {
+        s.audio = "";
       }
     });
     return {
@@ -284,6 +296,12 @@
 
   function render() {
     var s = state.data.sentences[state.idx];
+    /* 换句或换篇才打断上一句的音频/语音；单纯切译文、解析不打断正在播的音频 */
+    var renderKey = state.articleKey + "|" + state.idx;
+    if (renderKey !== lastRenderKey) {
+      lastRenderKey = renderKey;
+      stopPlayback();
+    }
     log("render: idx", state.idx, "title", state.data.title,
       "showZh", state.showZh, "showExplanation", state.showExplanation,
       "showShot", state.showShot,
@@ -334,7 +352,7 @@
     syncMoreBadge();
     bindWords();
     closeCard();
-    if (state.auto) speak(s.en);
+    if (state.auto) playSentence();
     persist();
   }
 
@@ -347,12 +365,12 @@
         el.addEventListener("click", function (e) {
           e.stopPropagation();
           log("masked click: speak word", JSON.stringify(el.textContent));
-          speak(el.textContent);
+          speakTTS(el.textContent);
         });
         el.addEventListener("keydown", function (e) {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            speak(el.textContent);
+            speakTTS(el.textContent);
           }
         });
         return;
@@ -397,11 +415,11 @@
     card.innerHTML = html;
     card.hidden = false;
     place(card, el);
-    speak(el.textContent);
+    speakTTS(el.textContent);
 
     card.querySelector(".wc-play").addEventListener("click", function (e) {
       e.stopPropagation();
-      speak(el.textContent);
+      speakTTS(el.textContent);
     });
   }
 
@@ -629,7 +647,96 @@
     if (range) range.value = String(state.rate);
   }
 
-  function speak(text) {
+  /* ---------- 句音频 ----------
+   * 一句一个 mp3（sentences[].audio）。开关开着且该句有音频时用 <audio> 播，
+   * 否则回退浏览器语音（speakTTS）。音频没有词级时间戳，只做整句高亮。 */
+  var audioEl = null;
+  var audioToken = 0;        // 每次播放 +1，旧回调据此作废
+  var brokenAudio = {};      // 「文章键:句序号」→ true，本会话内不再重试
+
+  function getAudioEl() {
+    if (audioEl) return audioEl;
+    audioEl = new Audio();
+    audioEl.preload = "auto";
+    return audioEl;
+  }
+
+  function audioKey() { return state.articleKey + ":" + state.idx; }
+
+  function stopAudio() {
+    audioToken++;
+    if (!audioEl) return;
+    audioEl.onended = null;
+    audioEl.onerror = null;
+    try { audioEl.pause(); } catch (e) {}
+    try { audioEl.currentTime = 0; } catch (e) {}
+    var el = $("sentence");
+    if (el) el.classList.remove("reading-audio");
+  }
+
+  function stopPlayback() {
+    stopAudio();
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    clearReading();
+  }
+
+  /* 语速改动时让正在播的音频立刻跟随，不重播 */
+  function applyRate() {
+    if (audioEl && !audioEl.paused) {
+      audioEl.playbackRate = state.rate;
+      log("audio: rate", state.rate);
+    }
+  }
+
+  function playSentence() {
+    var s = state.data && state.data.sentences[state.idx];
+    if (!s) return;
+    stopPlayback();
+    if (!state.preferAudio || !s.audio || brokenAudio[audioKey()]) {
+      log("play: tts", state.idx,
+        !s.audio ? "(no audio)" : (!state.preferAudio ? "(audio off)" : "(audio broken)"));
+      speakTTS(s.en);
+      return;
+    }
+    var el = getAudioEl();
+    var token = ++audioToken;
+    var handled = false;
+    function fallback(msg) {
+      if (handled || token !== audioToken) return;   // 错误与 play() 拒绝可能同时到，只回退一次
+      handled = true;
+      brokenAudio[audioKey()] = true;
+      $("sentence").classList.remove("reading-audio");
+      toast(msg);
+      speakTTS(s.en);
+    }
+    el.onended = function () {
+      if (token !== audioToken) return;
+      log("audio: end", state.idx);
+      $("sentence").classList.remove("reading-audio");
+      clearReading();
+    };
+    el.onerror = function () {
+      if (token !== audioToken) return;
+      logError("audio: error", s.audio);
+      fallback("音频加载失败，改用系统语音");
+    };
+    el.src = s.audio;
+    el.playbackRate = state.rate;
+    $("sentence").classList.add("reading-audio");
+    log("audio: play", state.idx, s.audio, "rate", state.rate);
+    var p = el.play();
+    if (p && typeof p.catch === "function") {
+      p.catch(function (err) {
+        if (token !== audioToken || handled) return;
+        logError("audio: play blocked", err && err.name, s.audio);
+        fallback(err && err.name === "NotAllowedError"
+          ? "浏览器拦截了自动播放，改用系统语音"
+          : "音频无法播放，改用系统语音");
+      });
+    }
+  }
+
+  function speakTTS(text) {
     log("speak: start", JSON.stringify(text), "rate", state.rate,
       "voice", voice ? voice.name + " · " + voice.lang : "(system default)");
     if (!("speechSynthesis" in window)) {
@@ -2351,7 +2458,8 @@
       var saved = {
         idx: state.idx, showZh: state.showZh, showExplanation: state.showExplanation,
         showShot: state.showShot,
-        auto: state.auto, mask: state.mask, voiceURI: state.voiceURI, rate: state.rate
+        auto: state.auto, mask: state.mask, voiceURI: state.voiceURI, rate: state.rate,
+        preferAudio: state.preferAudio
       };
       localStorage.setItem(STORE_KEY, JSON.stringify(saved));
       if (state.articleKey) progressMap[state.articleKey] = state.idx;
@@ -2378,10 +2486,13 @@
         if (v && typeof v.rate === "number") {
           state.rate = Math.min(2, Math.max(0.5, Math.round(v.rate * 10) / 10));
         }
+        /* 老数据没有该键：默认开着 */
+        state.preferAudio = !(v && v.preferAudio === false);
         log("restore: loaded state", {
           idx: state.idx, showZh: state.showZh, showExplanation: state.showExplanation,
           showShot: state.showShot,
-          auto: state.auto, mask: state.mask, voiceURI: state.voiceURI, rate: state.rate
+          auto: state.auto, mask: state.mask, voiceURI: state.voiceURI, rate: state.rate,
+          preferAudio: state.preferAudio
         });
       } else {
         log("restore: no saved state");
@@ -2466,6 +2577,8 @@
       window.speechSynthesis.onvoiceschanged = populateVoices;
     }
     renderRate();
+    var chkAudio = $("chk-audio");
+    if (chkAudio) chkAudio.checked = state.preferAudio;
 
     $("prompt-text").textContent = PROMPT;
     $("sample-text").textContent = SAMPLE;
@@ -2538,13 +2651,13 @@
       log("toggle auto:", state.auto, "->", !state.auto);
       state.auto = !state.auto;
       this.classList.toggle("active", state.auto);
-      if (state.auto) speak(state.data.sentences[state.idx].en);
+      if (state.auto) playSentence();
       syncMoreBadge();
       persist();
     });
 
     $("btn-play").addEventListener("click", function () {
-      speak(state.data.sentences[state.idx].en);
+      playSentence();
     });
     $("btn-prev").addEventListener("click", function () { go(-1); });
     $("btn-next").addEventListener("click", function () { go(1); });
@@ -2625,10 +2738,18 @@
       log("range-rate: change", state.rate, "->", val);
       state.rate = val;
       renderRate();
+      applyRate();
       persist();
     });
     $("btn-preview").addEventListener("click", function () {
-      speak(state.data.sentences[state.idx].en);
+      playSentence();
+    });
+    $("chk-audio").addEventListener("change", function () {
+      state.preferAudio = this.checked;
+      log("toggle preferAudio:", state.preferAudio);
+      if (!state.preferAudio) stopAudio();
+      persist();
+      toast(state.preferAudio ? "有音频时用音频朗读：已开启" : "有音频时用音频朗读：已关闭");
     });
     $("btn-pick-file").addEventListener("click", function () { $("file").click(); });
     $("file").addEventListener("change", function () {
@@ -2704,6 +2825,7 @@
         log("rate key:", e.key, state.rate, "->", next, atLimit ? "(limit)" : "");
         state.rate = next;
         renderRate();
+        applyRate();
         persist();
         toast("语速 " + state.rate.toFixed(1) + "×" +
           (atLimit ? (next === 2 ? "（最大）" : "（最小）") : ""));
@@ -2716,7 +2838,7 @@
           return;
         }
         e.preventDefault();
-        speak(state.data.sentences[state.idx].en);
+        playSentence();
       }
     });
 
